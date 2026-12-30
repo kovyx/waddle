@@ -11,7 +11,7 @@ mkfs.fat -F32 "$E" >/dev/null; mkfs.ext4 -q "$R"
 up() { mount "$R" $M; mkdir -p $M/boot; mount "$E" $M/boot; }; down() { sync; umount -R $M; sync; }
 in_() { arch-chroot $M bash -c "$1"; }; tux() { arch-chroot -u tux $M env HOME=/home/tux WADDLE_REPO="$WADDLE_REPO" WADDLE_BRANCH="$WADDLE_BRANCH" bash -c "cd; $1"; }
 up; echo "== an ordinary Arch with GRUB and one bundled kernel file"
-pacstrap -c $M base linux mkinitcpio systemd-ukify grub sudo >/tmp/p 2>&1 || { tail /tmp/p; exit 1; }
+cp -n /etc/pacman.d/mirrorlist /tmp/mirrors; pacstrap -c -P $M base pacman linux mkinitcpio systemd-ukify grub sudo >/tmp/p 2>&1 || { tail /tmp/p; exit 1; }
 echo "UUID=$(blkid -s UUID -o value "$R") / ext4 rw 0 1" > $M/etc/fstab; echo "UUID=$(blkid -s UUID -o value "$E") /boot vfat rw 0 2" >> $M/etc/fstab
 echo "root=UUID=$(blkid -s UUID -o value "$R") rw" > $M/etc/kernel/cmdline; echo "KEYMAP=us" > $M/etc/vconsole.conf
 sed -i 's/^HOOKS=.*/HOOKS=(base udev microcode modconf kms keyboard keymap consolefont block filesystems fsck)/' $M/etc/mkinitcpio.conf
@@ -33,7 +33,7 @@ X
 chmod 755 $M/usr/local/bin/report; printf '[Service]\nExecStart=/usr/local/bin/report\n[Install]\nWantedBy=multi-user.target\n' > $M/etc/systemd/system/report.service; in_ "systemctl enable -q report"
 sum() { (cd $M/boot && find . -type f ! -name grubenv | sort | xargs sha256sum | sha256sum; cd $M/etc && cat kernel/cmdline mkinitcpio.d/* grub.d/* default/grub | sha256sum); }
 
-ls $M/var/lib/pacman/sync; tux "pacman -Si jq" 2>&1 | sed -n 1,3p
+tux "pacman -Si jq" 2>&1 | sed -n 1,2p
 echo "== the installer, whole setup"; before=$(sum)
 tux "bash -s -- --full -y --lite < /w/get.sh" > /tmp/log 2>&1 || { tail -40 /tmp/log; fail installer; }
 grep -vE "^\(|%|^ |^$" /tmp/log | tail -12; sed -n '/Boot logo and login/,$p' /tmp/log
