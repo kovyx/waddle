@@ -20,7 +20,20 @@ Singleton {
     signal rejected()
     Timer { id: out; interval: 430; onTriggered: root.unlock() }
 
-    function lock(): void { if (locked) { out.stop(); opening = false; return; } message = ""; failed = false; opening = false; tries = 0; locked = true; flag.running = false; flag.command = ["touch", flagFile]; flag.running = true; }
+    // The password rules this distro has. Quickshell only looks in /etc/pam.d, and openSUSE keeps "login" somewhere else.
+    property string rules: "login"
+    property bool canCheck: true
+    Process {
+        running: true
+        command: ["sh", "-c", "for f in login system-auth common-auth; do [ -f /etc/pam.d/$f ] && { echo $f; exit; }; done"]
+        stdout: StdioCollector { onStreamFinished: { root.rules = text.trim() || "login"; root.canCheck = text.trim() !== ""; } }
+    }
+    function lock(): void {
+        // A lock nobody can open is worse than no lock
+        if (!canCheck) { Quickshell.execDetached(["notify-send", "-a", "Waddle", "-u", "critical", "Not locked", "There are no password rules in /etc/pam.d (login, system-auth or common-auth), so you could not get back in."]); return; }
+        cover();
+    }
+    function cover(): void { if (locked) { out.stop(); opening = false; return; } message = ""; failed = false; opening = false; tries = 0; locked = true; flag.running = false; flag.command = ["touch", flagFile]; flag.running = true; }
     function unlock(): void {
         if (pam.active) pam.abort();
         out.stop(); checking = false; _answer = ""; locked = false; secure = false; opening = false;
@@ -34,7 +47,7 @@ Singleton {
     }
     PamContext {
         id: pam
-        config: "login"
+        config: root.rules
         onPamMessage: {
             if (responseRequired) {
                 // An empty answer is never sent: it would only count as a failed login.

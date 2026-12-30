@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # sync [folder]: copies the wallpaper, colours and a few settings to where the login screen can read them. Runs as you, not as root.
 L=${1:-/var/lib/waddle-login/look}; C=${WADDLE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/waddle}; S=${XDG_STATE_HOME:-$HOME/.local/state}/waddle
 [ -d "$L" ] && [ -w "$L" ] || exit 1

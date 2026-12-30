@@ -89,7 +89,7 @@ Singleton {
     }
     Timer { interval: 5000; repeat: true; running: root.alarms.some(a => a.on); triggeredOnStart: true; onTriggered: root.checkAlarms() }
     // rings until you stop it, two minutes at most
-    Process { running: root.ringing !== "" && root.o.sound; command: ["sh", "-c", "for i in $(seq 40); do pw-play /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga || paplay /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga || sleep 2; done"] }
+    Process { running: root.ringing !== "" && root.o.sound; command: ["sh", "-c", "for i in $(seq 40); do \"$0\" _sound alarm-clock-elapsed || sleep 2; done", Quickshell.shellPath("bin/waddle")] }
     Timer { interval: 120000; running: root.ringing !== ""; onTriggered: root.quiet() }
 
     // --- noise to work to, made on the spot by ffmpeg

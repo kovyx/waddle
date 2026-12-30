@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Removes Waddle and its switch line. Settings stay unless you add --purge.
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}; DEST=$CFG/quickshell/waddle; CONF=$CFG/waddle; BIN=$HOME/.local/bin/waddle; H=$CFG/hypr/hyprland.lua; NOW=$(date +%Y%m%d-%H%M%S)
 case "$1" in ""|--purge) ;; *) sed -n '2p' "$0"; exit 1;; esac

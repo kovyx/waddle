@@ -1,0 +1,46 @@
+# Installs Waddle in real distros and starts it there
+name: distros
+on:
+  push: { paths-ignore: ["**.md", "pictures/**"] }
+  schedule: [{ cron: "17 5 * * 1" }]
+  workflow_dispatch:
+permissions: { contents: read }
+env: { WADDLE_REPO: "${{ github.repository }}", WADDLE_BRANCH: "${{ github.sha }}" }
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S warning -e SC1091,SC2034 get.sh && shellcheck -S error waddle/install.sh waddle/uninstall.sh waddle/bin/waddle
+  distro:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "archlinux:latest", kind: pacman }
+          - { image: "manjarolinux/base:latest", kind: pacman }
+          - { image: "debian:testing", kind: apt }
+          - { image: "debian:trixie", kind: apt }
+          - { image: "ubuntu:devel", kind: apt }
+          - { image: "fedora:44", kind: dnf }
+          - { image: "fedora:45", kind: dnf }
+          - { image: "opensuse/tumbleweed:latest", kind: zypper }
+          - { image: "ghcr.io/void-linux/void-glibc-full:latest", kind: xbps }
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: test/distro.sh ${{ matrix.image }} ${{ matrix.kind }}
+  nix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -e WADDLE_REPO -e WADDLE_BRANCH -v "$PWD:/w:ro" nixos/nix:latest bash /w/test/nix.sh
+  gentoo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -e WADDLE_REPO -e WADDLE_BRANCH -v "$PWD:/w:ro" gentoo/stage3:latest bash /w/test/gentoo.sh

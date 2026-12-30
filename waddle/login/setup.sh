@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Waddle's boot and login screen.
 #   sudo ./setup.sh install     hide GRUB, show the animated logo, use Waddle's login screen
 #   sudo ./setup.sh remove      put everything back
@@ -19,6 +19,7 @@ inside(){ local f; f=$(mktemp); objcopy -O binary --only-section=.initrd "$1" "$
 
 check(){
   say "Checking"
+  command -v pacman >/dev/null || die "The boot logo and login screen only work on Arch and its relatives so far. The rest of Waddle does not need them. Nothing was changed."
   local m=() c P U
   for c in plymouth greetd Hyprland qs mkinitcpio grub-mkconfig grub-script-check objcopy lsinitcpio jq; do command -v $c >/dev/null || m+=($c); done
   [ ${#m[@]} = 0 ] || die "Missing: ${m[*]}. Nothing was changed."

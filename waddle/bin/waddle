@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # waddle: start, stop and talk to the shell
 SELF=$(realpath "$0"); DIR=${WADDLE_DIR:-$(dirname "$(dirname "$SELF")")}
 CONF=${WADDLE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/waddle}
@@ -12,7 +12,7 @@ start(){
   [ -n "$WAYLAND_DISPLAY" ] || { echo "no Wayland session here"; exit 1; }
   local t; t=$(jq -r '.system.iconTheme // empty' "$CONF/settings.json" 2>/dev/null)
   export QS_ICON_THEME=${t:-Papirus-Dark}
-  setsid -f "$SELF" _keep "$@" >/dev/null 2>&1 < /dev/null
+  (setsid "$SELF" _keep "$@" >/dev/null 2>&1 < /dev/null &)
   for _ in $(seq 40); do sleep .1; running && return; done
   echo "Waddle did not come up, see: waddle log"; return 1
 }
@@ -117,7 +117,53 @@ login(){
   *) usage; return 1;;
   esac
 }
+# --- packages, on whatever distro this is
+updates(){
+  local n=0
+  if command -v checkupdates >/dev/null; then n=$(checkupdates 2>/dev/null | wc -l)
+  elif command -v pacman >/dev/null; then n=$(pacman -Qu 2>/dev/null | wc -l)
+  elif command -v apt-get >/dev/null; then n=$(LC_ALL=C apt-get -s -o Debug::NoLocking=true dist-upgrade 2>/dev/null | grep -c '^Inst ')
+  elif command -v dnf >/dev/null; then n=$(dnf -q check-update 2>/dev/null | grep -cE '^[^ ]+\.(x86_64|aarch64|noarch|i686) ')
+  elif command -v zypper >/dev/null; then n=$(LC_ALL=C zypper -q lu 2>/dev/null | grep -c '^v ')
+  elif command -v xbps-install >/dev/null; then n=$(xbps-install -Mun 2>/dev/null | wc -l)
+  elif command -v eopkg >/dev/null; then n=$(eopkg lu -N 2>/dev/null | grep -c ' - ')
+  fi; echo "$n"        # Gentoo and NixOS need minutes to work this out, so they stay at 0
+}
+update(){
+  local s; s=$(command -v sudo || command -v doas)
+  if [ -e /etc/NIXOS ]; then echo "NixOS: update your flake or channel, then nixos-rebuild switch"
+  elif command -v pacman >/dev/null; then $s pacman -Syu
+  elif command -v apt-get >/dev/null; then $s apt-get update && $s apt-get full-upgrade
+  elif command -v dnf >/dev/null; then $s dnf upgrade
+  elif command -v zypper >/dev/null; then if grep -qi tumbleweed /etc/os-release; then $s zypper dup; else $s zypper up; fi
+  elif command -v xbps-install >/dev/null; then $s xbps-install -Su
+  elif command -v emerge >/dev/null; then $s emerge --ask --update --deep --newuse @world
+  elif command -v eopkg >/dev/null; then $s eopkg upgrade
+  else echo "Waddle doesn't know this distro's package manager"; fi
+  echo; read -rp "Done. Press Enter "
+}
+packages(){
+  if [ -d /var/lib/pacman/local ]; then ls /var/lib/pacman/local | grep -vc ALPM
+  elif command -v dpkg-query >/dev/null; then dpkg-query -f '.\n' -W | wc -l
+  elif [ -d /var/db/pkg ]; then ls -d /var/db/pkg/*/*/ | wc -l
+  elif command -v xbps-query >/dev/null; then xbps-query -l | wc -l
+  elif [ -e /etc/NIXOS ]; then nix-store -qR /run/current-system | wc -l
+  elif command -v rpm >/dev/null; then rpm -qa | wc -l
+  elif command -v eopkg >/dev/null; then eopkg li -N | wc -l
+  fi
+}
+sound(){        # name, volume 0-1
+  local d f IFS=: all="${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share}:/usr/share:/run/current-system/sw/share:$HOME/.nix-profile/share"
+  for d in $all; do
+    f=$d/sounds/freedesktop/stereo/$1.oga; [ -r "$f" ] || continue
+    pw-play --volume="${2:-1}" "$f" 2>/dev/null || paplay "$f"; return
+  done; return 1
+}
 case $1 in
+updates) updates;;
+update) update;;
+_sound) sound "$2" "$3";;
+_packages) packages;;
 start) shift; start "$@";;
 _keep) shift; keep "$@";;
 stop) running && halt || echo "not running";;

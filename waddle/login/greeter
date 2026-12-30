@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # What greetd starts: the login screen, and a plain text login if that ever fails. Runs as the greeter user.
 APP=$(dirname "$(dirname "$(realpath "$0")")"); LOOK=/var/lib/waddle-login/look; H=/var/lib/waddle-login/home
 [ -w "$H" ] || H=$(mktemp -d)

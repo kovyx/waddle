@@ -68,7 +68,8 @@ PanelWindow {
             }
         }
     }
-    Loader { anchors.fill: parent; active: win.video; sourceComponent: Component { Movie { file: win.wanted; running: win.seen } } }
+    // By address, not by type: without Qt Multimedia only video wallpapers are missing, not the whole shell
+    Loader { anchors.fill: parent; active: win.video; source: Qt.resolvedUrl("desktop/Movie.qml"); onLoaded: { item.file = Qt.binding(() => win.wanted); item.running = Qt.binding(() => win.seen); } }
     Loader { anchors.fill: parent; active: win.live; sourceComponent: Component { Fx { kind: "live-" + win.wanted.slice(5); running: win.seen; opacity: 0; Component.onCompleted: opacity = 1; Behavior on opacity { NumberAnimation { duration: 900 } } } } }
     }
     ShaderEffectSource { id: shot; anchors.fill: parent; sourceItem: win.sky === "glass" ? stage : null; visible: false; live: true }
