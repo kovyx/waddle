@@ -6,7 +6,8 @@ D=$(mktemp -d); S=$D/waddle L=$D/log; cp -r "$HOME/.config/quickshell/waddle" "$
 files=$(find . -name '*.qml' ! -path ./shell.qml ! -path ./login.qml | sort | while read -r f; do grep -q "pragma Singleton" "$f" || printf '"%s",' "$f"; done)
 t=$(cat shell.qml); printf '%s\n%s\n}\n' "${t%\}*}" "    Timer { running: true; interval: 2500; onTriggered: { const all = [$files]; let bad = 0; for (const f of all) { const c = Qt.createComponent(Qt.resolvedUrl(f)); if (c.status !== Component.Ready) { bad++; console.warn('BROKEN', c.errorString()); } } console.warn('CHECKED', all.length, 'files,', bad, 'broken'); } }" > shell.qml
 printf 'output HEADLESS-1 resolution 1600x900\nexec "timeout 25 qs -p %s > %s 2>&1; swaymsg exit"\n' "$S" "$L" > "$D/sway.conf"
-timeout -k 3 40 dbus-run-session sway -c "$D/sway.conf" > "$D/sway.log" 2>&1
+bus=(); [ -e /etc/dbus-1/session.conf ] || [ -e /usr/share/dbus-1/session.conf ] || bus=(--config-file="$(dirname "$(dirname "$(realpath "$(command -v dbus-daemon)")")")/share/dbus-1/session.conf")       # Nix
+timeout -k 3 40 dbus-run-session "${bus[@]}" sway -c "$D/sway.conf" > "$D/sway.log" 2>&1
 grep -E "Qt |Configuration Loaded|BROKEN|CHECKED|ERROR|is not|TypeError|ReferenceError" "$L" | cut -c1-260 | head -n 40
 grep -q "Configuration Loaded" "$L" || { echo "DID NOT LOAD"; tail -5 "$D/sway.log"; exit 1; }
 grep -q "CHECKED .* 0 broken" "$L" || { echo "SOME FILES ARE BROKEN"; exit 1; }

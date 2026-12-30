@@ -119,6 +119,7 @@ offered() {
     zypper) zypper -n search -x "$1" >/dev/null 2>&1;;
     xbps) xbps-query -R "$1" >/dev/null 2>&1;;
     eopkg) eopkg info "$1" 2>/dev/null | grep -q .;;
+    emerge) compgen -G "/var/db/repos/*/$1" >/dev/null;;
     *) return 0;;
   esac
 }

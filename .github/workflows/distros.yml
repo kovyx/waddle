@@ -2,7 +2,6 @@
 name: distros
 on:
   push: { paths-ignore: ["**.md", "pictures/**"] }
-  schedule: [{ cron: "17 5 * * 1" }]
   workflow_dispatch:
 permissions: { contents: read }
 env: { WADDLE_REPO: "${{ github.repository }}", WADDLE_BRANCH: "${{ github.sha }}" }
@@ -22,6 +21,7 @@ jobs:
           - { image: "debian:testing", kind: apt }
           - { image: "debian:trixie", kind: apt }
           - { image: "ubuntu:devel", kind: apt }
+          - { image: "ubuntu:26.10", kind: apt }
           - { image: "fedora:44", kind: dnf }
           - { image: "fedora:45", kind: dnf }
           - { image: "opensuse/tumbleweed:latest", kind: zypper }

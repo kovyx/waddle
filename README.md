@@ -10,17 +10,58 @@ A whole desktop for Hyprland, made with Quickshell. Bar with a living island, co
 curl -fsSL https://raw.githubusercontent.com/kovyx/waddle/main/get.sh | bash
 ```
 
-Made for Arch and its relatives. It shows the packages it wants and asks before installing them, and asks before it touches your Hyprland config (one line, after a backup). Run the same line again to update; your settings stay.
-
-Needs Hyprland 0.55 or newer. On other distros, install Hyprland, Quickshell 0.3, `jq` and the fonts yourself first.
+Works on every distro that has Hyprland 0.55 or newer. It finds out what you use, shows what is missing and asks before installing it, and asks before it touches your Hyprland config (one line, after a backup). Run the same line again to update; your settings stay.
 
 | Add this to the end | |
 |---|---|
 | `-s -- -y` | ask nothing |
 | `-s -- --no-on` | leave my Hyprland config alone |
 | `-s -- --lite` | only the packages it can't do without |
+| `-s -- --check` | only say what is missing, change nothing |
 
 Then log out and pick Hyprland. `waddle off` goes back to your own config at the next login.
+
+### Your distro
+
+| | |
+|---|---|
+| **Arch**, Manjaro, EndeavourOS, CachyOS… | everything from the normal packages |
+| **Debian** testing/unstable, **Ubuntu** 26.10 and newer | everything from the normal packages; two fonts are downloaded for you |
+| **Debian 13** | the same, with trixie-backports turned on (it asks) |
+| **openSUSE Tumbleweed** | Quickshell comes from the build service project `home:AvengeMedia:danklinux` (it asks) |
+| **Fedora** | install Hyprland first. Quickshell comes from the COPR `avengemedia/danklinux` (it asks) |
+| **Void** | install Hyprland first. The rest is in the normal packages |
+| **Gentoo** | install Hyprland first. Quickshell comes from GURU (it asks) and gets compiled, so bring tea |
+| **NixOS** | turn on Hyprland first (`programs.hyprland.enable`), or use the module below |
+| Something else | install Hyprland, Quickshell 0.3 or newer and `jq` yourself, then run the line. Fonts are taken care of |
+
+Too old for it right now: Ubuntu 26.04 and Alpine, because their Hyprland is older than 0.55. `-s -- --check` tells you what would happen on your computer and changes nothing.
+
+Every change is [tried out](.github/workflows/distros.yml) on Arch, Manjaro, Debian, Ubuntu, Fedora, openSUSE, Void and Nix: install, update, lock screen password, start, uninstall. For Gentoo only the plan is checked, not the compiling.
+
+The boot logo and login screen are for Arch only.
+
+<details><summary><b>NixOS module</b></summary>
+
+```nix
+# flake.nix
+inputs.waddle.url = "github:kovyx/waddle";
+inputs.waddle.inputs.nixpkgs.follows = "nixpkgs";
+
+# in your configuration
+imports = [ inputs.waddle.nixosModules.default ];
+programs.waddle.enable = true;
+```
+
+After `nixos-rebuild switch`, run this once as yourself, and again after an update. It puts the shell in `~/.config`, where you can edit it:
+
+```bash
+waddle-setup --enable
+```
+
+If Home Manager makes your `hyprland.lua`, it is read-only. `waddle-setup` then prints the line to add instead of adding it.
+
+</details>
 
 **Rather read it first?** Good habit:
 
