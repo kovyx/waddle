@@ -44,3 +44,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker run --rm -e WADDLE_REPO -e WADDLE_BRANCH -v "$PWD:/w:ro" gentoo/stage3:latest bash /w/test/gentoo.sh
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p out && docker run --rm --privileged -e WADDLE_REPO -e WADDLE_BRANCH -v "$PWD:/w:ro" -v "$PWD/out:/out" -v /dev:/dev archlinux:latest bash /w/test/boot.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: boot, path: out }

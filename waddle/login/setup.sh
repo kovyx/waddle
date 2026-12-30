@@ -3,10 +3,11 @@
 #   sudo ./setup.sh install     hide GRUB, show the animated logo, use Waddle's login screen
 #   sudo ./setup.sh remove      put everything back
 #   sudo ./setup.sh update      only refresh the login screen's files
+#   sudo ./setup.sh can         say what would work on this computer, change nothing
 # Everything is added as separate files. The few files that have to change are backed up first, in /var/lib/waddle-login/undo.
 set -u
 SRC=$(dirname "$(dirname "$(realpath "$0")")"); APP=/usr/share/waddle-login; VAR=/var/lib/waddle-login; UNDO=$VAR/undo; THEME=/usr/share/plymouth/themes/waddle-arch
-WHO=${SUDO_USER:-}; OLD=/boot/EFI/waddle/arch-before.efi
+WHO=${SUDO_USER:-${DOAS_USER:-}}; OLD=/boot/EFI/waddle/arch-before.efi
 say(){ printf '\e[1m%s\e[0m\n' "$*"; }; die(){ printf '\e[31m%s\e[0m\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "Run this with sudo."
 preset(){ local p; for p in /etc/mkinitcpio.d/*.preset; do [ -f "$p" ] && { echo "$p"; return; }; done; return 1; }
@@ -17,19 +18,35 @@ section(){ objcopy -O binary --only-section="$2" "$1" /dev/stdout 2>/dev/null | 
 
 inside(){ local f; f=$(mktemp); objcopy -O binary --only-section=.initrd "$1" "$f" 2>/dev/null; lsinitcpio "$f" 2>/dev/null; rm -f "$f"; }      # files in a boot image
 
+# Why the login screen can't go on this computer. Says nothing if it can.
+no_login(){
+  command -v pacman >/dev/null && command -v systemctl >/dev/null || { echo "The login screen only works on Arch and its relatives with systemd so far."; return; }
+  local c; for c in Hyprland start-hyprland qs jq runuser; do command -v $c >/dev/null || { echo "$c is missing."; return; }; done
+  [ -n "$WHO" ] && [ "$WHO" != root ] || echo "Start this with sudo from your own account."
+}
+# Why the boot logo can't. It only goes on computers that start in a way this script knows and can check.
+no_boot(){
+  local c P U size free fs
+  for c in mkinitcpio lsinitcpio grub-mkconfig grub-script-check grub-probe; do command -v $c >/dev/null || { echo "it needs GRUB and mkinitcpio, and $c is not there"; return; }; done
+  P=$(preset) || { echo "there is no mkinitcpio preset"; return; }
+  U=$(uki "$P"); [ -n "$U" ] && [ -f "$U" ] || { echo "it needs one bundled kernel file (UKI), and this computer starts another way"; return; }
+  fs=$(findmnt -no FSTYPE /boot); [[ $U == /boot/* && $fs == vfat ]] || { echo "the kernel file is not on an EFI partition at /boot"; return; }
+  [ -f /boot/grub/grub.cfg ] || { echo "there is no /boot/grub/grub.cfg"; return; }
+  # Without this file the boot settings come from the running system, and adding ours would lose the disk to start from
+  grep -qsE '(^| )root=' /etc/kernel/cmdline || { echo "the disk to start from (root=) is not in /etc/kernel/cmdline"; return; }
+  grep -qE '^[^#]*(cmdline=|--cmdline)' "$P" && { echo "$P has its own boot settings"; return; }
+  [ "$(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | tr -d ' ')" != 1 ] || { echo "Secure Boot is on"; return; }
+  size=$(stat -c %s "$U"); free=$(df --output=avail -B1 /boot | tail -1)
+  [ "$free" -gt $((size * 2 + 50000000)) ] || echo "there is not enough room on /boot"
+}
+BOOT=
 check(){
-  say "Checking"
-  command -v pacman >/dev/null || die "The boot logo and login screen only work on Arch and its relatives so far. The rest of Waddle does not need them. Nothing was changed."
-  local m=() c P U
-  for c in plymouth greetd Hyprland qs mkinitcpio grub-mkconfig grub-script-check objcopy lsinitcpio jq; do command -v $c >/dev/null || m+=($c); done
-  [ ${#m[@]} = 0 ] || die "Missing: ${m[*]}. Nothing was changed."
-  getent passwd greeter >/dev/null || die "There is no greeter user (it comes with greetd). Nothing was changed."
-  [ -n "$WHO" ] && [ "$WHO" != root ] || die "Start this with sudo from your own account. Nothing was changed."
-  P=$(preset) || die "No mkinitcpio preset found. Nothing was changed."; U=$(uki "$P")
-  [ -n "$U" ] && [ -f "$U" ] || die "This setup expects one bundled kernel file (UKI), and $P has none. Nothing was changed."
-  [ -f /boot/grub/grub.cfg ] || die "There is no /boot/grub/grub.cfg. Nothing was changed."
-  local size free; size=$(stat -c %s "$U"); free=$(df --output=avail -B1 /boot | tail -1)
-  [ "$free" -gt $((size * 2 + 50000000)) ] || die "Not enough room on /boot. Nothing was changed."
+  say "Checking"; local why
+  why=$(no_login); [ -z "$why" ] || die "$why Nothing was changed."
+  command -v greetd >/dev/null && getent passwd greeter >/dev/null || die "greetd is missing. Nothing was changed."
+  why=$(no_boot)
+  if [ -z "$why" ]; then command -v plymouth >/dev/null && command -v objcopy >/dev/null || why="plymouth or binutils is missing"; fi
+  if [ -z "$why" ]; then BOOT=1; else echo "  Only the login screen: the boot logo is left out, because $why."; fi
 }
 files(){
   rm -rf "${APP:?}.new"; cp -r --no-preserve=ownership "$SRC" "$APP.new"; chown -R root:root "$APP.new"; chmod -R u=rwX,go=rX "$APP.new"; chmod 755 "$APP.new"/login/{setup.sh,greeter,sync,session}
@@ -47,9 +64,10 @@ image(){         # builds the boot image and checks it before trusting it
   local U=$1 want=$2 tmp r
   mkinitcpio -P >"$VAR/build.log" 2>&1 || return 1
   [ "$(stat -c %s "$U")" -gt 15000000 ] || return 1
-  section "$U" .cmdline | grep -qF -- "$(grep -o 'root=[^ ]*' /etc/kernel/cmdline | head -1)" || return 1
+  local w now; now=" $(section "$U" .cmdline | tr -s '\n' ' ') "; [[ $now == *" root="* ]] || return 1
   [ "$want" = logo ] || return 0
-  section "$U" .cmdline | grep -q splash || return 1
+  for w in $(section "$OLD" .cmdline); do [[ $now == *" $w "* ]] || return 1; done       # every boot setting that worked is still there
+  [[ $now == *" splash "* ]] || return 1
   tmp=$(mktemp); inside "$U" > "$tmp"; r=0
   grep -q "plymouthd$" "$tmp" && grep -q "waddle-arch/loop-0.png" "$tmp" || r=1
   # every disk, file system and keyboard driver of the old image has to be in the new one too
@@ -79,7 +97,8 @@ if [[ " ${HOOKS[*]} " != *" plymouth "* ]]; then
   HOOKS=("${_w[@]}"); unset _w _h
 fi
 X
-  sed -i "s#--splash [^\" ]*#--splash $APP/login/splash.bmp#" "$P"
+  if grep -q -- '--splash' "$P"; then sed -i "s#--splash [^\" ]*#--splash $APP/login/splash.bmp#" "$P"
+  elif ! grep -q '^default_options=' "$P"; then echo "default_options=\"--splash $APP/login/splash.bmp\"" >> "$P"; fi
   echo "  building the boot image, this takes a minute"
   if ! image "$U" logo; then
     cp "$OLD" "$U"; bootfiles_off; die "The new boot image did not pass its checks, so your old one was put back. Details: $VAR/build.log"
@@ -162,8 +181,9 @@ login_off(){
 sync_look(){ runuser -u "$WHO" -- "$APP/login/sync" || echo "  Your wallpaper will be copied the next time Waddle starts."; }
 
 case ${1:-} in
-install) check; say "Files"; files; sync_look; login_on; boot_on; say "Done. Restart to see it."; echo "Undo: waddle login remove      Boot menu: tap F4 right after the maker logo";;
+install) check; say "Files"; files; sync_look; login_on; [ -z "$BOOT" ] || boot_on; say "Done. Restart to see it."; echo "Undo: waddle login remove${BOOT:+      Boot menu: tap F4 right after the maker logo}";;
+can) why=$(no_login); [ -z "$why" ] || { echo "$why"; exit 1; }; why=$(no_boot); [ -z "$why" ] && echo "boot logo and login screen" || { echo "only the login screen, because $why"; exit 2; };;
 update) [ -d "$APP" ] || die "Not installed yet."; [ -n "$WHO" ] || die "Start this with sudo from your own account."; files; sync_look; say "The login screen was updated.";;
 remove) [ -d "$UNDO" ] || die "Waddle's login screen is not installed."; login_off; boot_off; rm -rf "${APP:?}" "${VAR:?}"; say "Everything is back to how it was. Restart to see it.";;
-*) sed -n '2,6p' "$0"; exit 1;;
+*) sed -n '2,7p' "$0"; exit 1;;
 esac

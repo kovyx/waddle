@@ -2,7 +2,8 @@
 # Installs the Waddle desktop for Hyprland, on any distro that has Hyprland 0.55 or newer.
 #   curl -fsSL https://raw.githubusercontent.com/kovyx/waddle/main/get.sh | bash
 # Options (after `bash -s --`):
-#   -y         don't ask anything
+#   --full     the whole setup: also the boot logo, the login screen and the terminal's colours
+#   -y         don't ask anything (the boot logo and login screen only together with --full)
 #   --no-on    install, but leave your Hyprland config alone
 #   --lite     only what Waddle can't do without
 #   --check    only say what is missing and where it would come from, change nothing
@@ -10,11 +11,12 @@
 set -euo pipefail
 REPO=${WADDLE_REPO:-kovyx/waddle} BRANCH=${WADDLE_BRANCH:-main}
 HYPR_MIN=0.55 QS_MIN=0.3
-yes='' on=1 lite='' check='' pm='' distro='' codename='' SUDO='' TMP=''
+yes='' full='' on=1 lite='' check='' pm='' distro='' codename='' SUDO='' TMP=''
 
 say() { printf '\n\e[1;35m>\e[0m \e[1m%s\e[0m\n' "$*"; }
 die() { printf '\e[31m%s\e[0m\n' "$*" >&2; exit 1; }
 # The script itself comes in on stdin, so questions go to the terminal
+sure() { local r=; [ -n "$full" ] && return 0; [ -z "$yes" ] || return 1; read -rp "  $1 [y/N] " r < /dev/tty || return 1; [[ $r =~ ^[Yy] ]]; }        # for bigger things: only a real yes counts
 ask() { local r=; [ -n "$yes" ] && return 0; read -rp "  $1 [Y/n] " r < /dev/tty || return 1; [[ ! $r =~ ^[Nn] ]]; }
 # Package managers ask on the terminal too, unless -y
 run() { if [ -n "$yes" ]; then "$@" < /dev/null; else "$@" < /dev/tty; fi; }
@@ -211,6 +213,7 @@ packages() {
 
   say "Missing"
   for t in "${miss[@]}"; do p=$(name "$t"); case $t:$p in symbols:|inter:|nerd:) fonts+=("$t");; *:) none+=("$t");; *) want+=("$t"); pk+=("$p");; esac; done
+  [[ " ${none[*]} " != *" quickshell "* ]] || [ -z "$pm" ] || die "  $distro has no Quickshell. Install Quickshell $QS_MIN or newer yourself (https://quickshell.org) and run this again. Nothing was changed."
   if [ -n "$pm" ] && [ "$pm" != ostree ]; then
     [ ${#pk[@]} = 0 ] || printf '  From %s: %s\n' "$distro" "${pk[*]}"
   else none=("${want[@]}" "${none[@]}"); pk=(); want=(); fi
@@ -241,9 +244,33 @@ packages() {
   [ ${#fonts[@]} = 0 ] || { say "Fonts"; fetch_fonts "${fonts[@]}"; }
 }
 
+# The parts outside the shell itself. Whatever happens here, Waddle is installed already
+extras() {
+  local dest=${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/waddle conf=${XDG_CONFIG_HOME:-$HOME/.config}/kitty/kitty.conf can='' r=0 miss=()
+  if cmd kitty && ! grep -qs 'waddle/kitty-colors.conf' "$conf"; then
+    say "Terminal"; if ask "Let the kitty terminal use your wallpaper's colours?"; then bash "$dest/bin/waddle" kitty on || true; fi
+  fi
+  if [ -d /usr/share/waddle-login ]; then
+    say "Boot logo and login screen"
+    if ask "Update them too?"; then run $SUDO bash "$dest/login/setup.sh" update || echo "  They were not updated. Later: waddle login update"; fi
+    return 0
+  fi
+  if [ "$pm" != pacman ] || ! cmd systemctl; then [ -z "$full" ] || { say "Boot logo and login screen"; echo "  Left out: they only work on Arch and its relatives so far. Everything else is installed."; }; return 0; fi
+  if [ -n "$yes" ] && [ -z "$full" ]; then return 0; fi
+  say "Boot logo and login screen"
+  echo "  This changes how your computer starts: an animated logo instead of the GRUB menu and boot text, and Waddle's login screen."
+  echo "  It checks your computer first, keeps your old boot image in the menu (tap F4), and 'waddle login remove' puts everything back."
+  sure "Do you want that too?" || { echo "  Left out. Later: waddle login install"; return 0; }
+  can=$(run $SUDO bash "$dest/login/setup.sh" can) || r=$?
+  case $r in 0|2) echo "  Your computer can have: $can.";; *) echo "  Left out: ${can:-the check did not run}"; return 0;; esac
+  cmd greetd || miss+=(greetd); if [ "$r" = 0 ]; then cmd plymouth || miss+=(plymouth); cmd objcopy || miss+=(binutils); fi
+  if [ ${#miss[@]} -gt 0 ]; then echo "  Needs: ${miss[*]}"; add "${miss[@]}" || { echo "  Left out: the packages could not be installed."; return 0; }; fi
+  run $SUDO bash "$dest/login/setup.sh" install || echo "  That did not work, the reason is above. Waddle itself is installed."
+}
+
 main() {
   local a v
-  for a in "$@"; do case "$a" in -y|--yes) yes=1;; --no-on) on=;; --lite) lite=1;; --check) check=1;; *) echo "Unknown option $a (-y, --no-on, --lite, --check)"; exit 1;; esac; done
+  for a in "$@"; do case "$a" in --full) full=1;; -y|--yes) yes=1;; --no-on) on=;; --lite) lite=1;; --check) check=1;; *) echo "Unknown option $a (--full, -y, --no-on, --lite, --check)"; exit 1;; esac; done
   [ "$(id -u)" != 0 ] || die "Run this as yourself, not as root. It asks for sudo when it needs it."
   [ -n "$yes$check" ] || { : < /dev/tty; } 2>/dev/null || die "Nobody here to answer questions. Add -y to say yes to everything. Nothing was changed."
   cmd curl && cmd tar || die "This needs curl and tar."
@@ -268,6 +295,7 @@ main() {
     ask "Do that?" && flag=(--enable)
   fi
   bash "$TMP/waddle/install.sh" "${flag[@]}"
+  extras
 
   say "Done"
   [ ${#flag[@]} -gt 0 ] && echo "  Log out and pick Hyprland, or run 'waddle start' if you are in it now." || echo "  Inside Hyprland: waddle start"

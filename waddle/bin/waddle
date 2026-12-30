@@ -95,6 +95,7 @@ kittyconf(){
   local k=${XDG_CONFIG_HOME:-$HOME/.config}/kitty/kitty.conf line='include ../waddle/kitty-colors.conf' b
   case $1 in
   on) grep -qsxF "$line" "$k" && { echo "kitty already uses Waddle's colours"; return; }
+      [ -e "$k" ] && [ ! -w "$k" ] && { echo "$k is read-only. Add this line where it comes from: $line"; return 1; }
       mkdir -p "$(dirname "$k")"; b=$k.before-waddle-$(date +%Y%m%d-%H%M%S); [ -e "$k" ] && cp -p "$k" "$b" && echo "Backup: $b"
       printf '\n# waddle: colours from the wallpaper, keep this last (waddle kitty off removes it)\n%s\n' "$line" >> "$k"; echo "kitty now uses Waddle's colours";;
   off) grep -qsxF "$line" "$k" || { echo "kitty was not using Waddle's colours"; return; }

@@ -129,6 +129,8 @@ If it feels heavy: turn off Blur (Look), set Motion to Reduced, and leave Clock 
 
 ## Boot logo and login screen
 
+Only for Arch and its relatives, with one bundled kernel file (UKI) and GRUB. It checks first and changes nothing if something does not fit.
+
 ```bash
 waddle login preview    # look at it first, nothing is changed
 waddle login install    # asks for your sudo password
