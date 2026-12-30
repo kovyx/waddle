@@ -42,7 +42,7 @@ main() {
 
   say "Downloading"
   tmp=$(mktemp -d); trap "rm -rf '$tmp'" EXIT
-  curl -fL --progress-bar "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" -o "$tmp/waddle.tar.gz" || die "The download failed. Waddle was not installed."
+  curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/$BRANCH" -o "$tmp/waddle.tar.gz" || die "The download failed. Waddle was not installed."
   tar -xzf "$tmp/waddle.tar.gz" -C "$tmp" --strip-components=1
   [ -f "$tmp/waddle/shell.qml" ] || die "The download is not complete. Waddle was not installed."
 
