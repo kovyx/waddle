@@ -31,7 +31,8 @@ tail -n 25 /var/lib/waddle-login/home/hyprland.log > /dev/ttyS0 2>/dev/null; sys
 X
 chmod 755 $M/usr/local/bin/report; printf '[Service]\nExecStart=/usr/local/bin/report\n[Install]\nWantedBy=multi-user.target\n' > $M/etc/systemd/system/report.service; in_ "systemctl enable -q report"
 sum() { (cd $M && find boot -type f ! -name grubenv | sort | xargs sha256sum; cd $M/etc && sha256sum kernel/cmdline mkinitcpio.d/* grub.d/* default/grub); }
-same() { diff <(echo "$1") <(sum) || fail "$2"; }        # says which file it is
+changed() { comm -3 <(sort <<<"$1") <(sort <<<"$2") | grep .; }        # says which files; comm, because a small Arch has no diff
+same() { ! changed "$1" "$(sum)" || fail "$2"; }
 
 tux "pacman -Si jq" 2>&1 | sed -n 1,2p
 echo "== the installer, whole setup"; before=$(sum)
@@ -78,7 +79,7 @@ P
 down; python3 /tmp/vm.py on rightone; grep -a REPORT /out/on.txt || { cat /out/on-qemu.txt; tail -20 /out/on.txt; fail "it did not start"; }
 grep -aq "REPORT greetd=active session=yes shell=yes drop=yes splash=1" /out/on.txt || { tail -30 /out/on.txt; fail "not what it should be"; }
 
-echo "== remove"; up; tux "~/.local/bin/waddle login remove" | tail -5; diff <(grep -v "  boot/" <<<"$before") <(sum | grep -v "  boot/") || fail "remove left the boot settings changed"
+echo "== remove"; up; tux "~/.local/bin/waddle login remove" | tail -5; ! changed "$(grep -v "  boot/" <<<"$before")" "$(sum | grep -v "  boot/")" || fail "remove left the boot settings changed"
 [ ! -e $M/etc/greetd/config.toml.orig ]; down; python3 /tmp/vm.py off ""; grep -a REPORT /out/off.txt || fail "it did not start after removing"; grep -aq "REPORT greetd=inactive .*splash=0" /out/off.txt || fail "not back to how it was"
 
 echo "== computers that start another way keep their boot files"; up
@@ -86,5 +87,5 @@ S=/home/tux/.config/quickshell/waddle/login/setup.sh; can() { local r=0; tux "su
 mv $M/etc/kernel/cmdline /tmp/c; can "no saved boot settings"; mv /tmp/c $M/etc/kernel/cmdline
 cp $M/etc/mkinitcpio.d/linux.preset /tmp/c; printf 'ALL_kver="/boot/vmlinuz-linux"\nPRESETS=(default)\ndefault_image="/boot/initramfs-linux.img"\n' > $M/etc/mkinitcpio.d/linux.preset; can "ordinary kernel files"
 a=$(sum); tux "sudo bash $S install" | tail -6; same "$a" "it touched the boot files"; [ -L $M/etc/systemd/system/display-manager.service ] || fail "no login screen"
-down; python3 /tmp/vm.py only rightone; grep -a REPORT /out/only.txt || fail "it did not start with only the login screen"; grep -aq "REPORT greetd=active session=yes shell=yes drop=yes splash=0" /out/only.txt || fail "not what it should be"; up; diff <(echo "$a") <(sum) || echo "(changed by starting the computer, not by Waddle)"; a=$(sum)
+down; python3 /tmp/vm.py only rightone; grep -a REPORT /out/only.txt || fail "it did not start with only the login screen"; grep -aq "REPORT greetd=active session=yes shell=yes drop=yes splash=0" /out/only.txt || fail "not what it should be"; up; ! changed "$a" "$(sum)" || echo "(changed by starting the computer, not by Waddle)"; a=$(sum)
 tux "~/.local/bin/waddle login remove" | tail -2; same "$a" "it touched the boot files while removing"; down; echo "ALL GOOD"
