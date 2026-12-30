@@ -9,7 +9,7 @@ case $wall in
   live:*) wall=$(dirname "$(dirname "$(realpath "$0")")")/assets/fx/${wall#live:}.jpg;;     # a still of the moving ones
   *.mp4|*.webm|*.mkv|*.mov|*.gif) t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; ffmpeg -loglevel quiet -y -i "$wall" -frames:v 1 -q:v 3 "$t/still.jpg" < /dev/null; wall=$t/still.jpg;;
 esac
-[ -f "$wall" ] || wall=$(dirname "$(dirname "$(realpath "$0")")")/assets/rainy-city.png
+[ -f "$wall" ] || wall=$(dirname "$(dirname "$(realpath "$0")")")/assets/plum-blossom.jpg
 cmp -s "$wall" "$L/wallpaper" || put wallpaper < "$wall"
 # only what the login screen shows; no commands, folders or app lists
 jq --arg w "$L/wallpaper" '{version, appearance, corners, motion, clock, login, wallpaper: {path: $w, perScreen: {}}} | with_entries(select(.value != null))' "$C/settings.json" | put settings.json
