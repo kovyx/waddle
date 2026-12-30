@@ -5,8 +5,7 @@ set -e; M=/mnt/arch; D=/tmp/disk.img; mkdir -p $M /out
 fail() { echo "FAILED: $*"; tail -30 $M/var/lib/waddle-login/build.log 2>/dev/null; exit 1; }
 pacman -Syu --noconfirm --needed arch-install-scripts dosfstools e2fsprogs gptfdisk qemu-system-x86 qemu-hw-display-virtio-vga qemu-hw-display-virtio-gpu edk2-ovmf python python-pillow >/tmp/p 2>&1 || { tail /tmp/p; exit 1; }
 truncate -s 14G $D; sgdisk -n1:1M:+1500M -t1:ef00 -n2:0:0 $D >/dev/null
-off() { sgdisk -i "$1" $D | sed -n 's/^First sector: \([0-9]*\).*/\1/p'; }; size() { sgdisk -i "$1" $D | sed -n 's/^Partition size: \([0-9]*\).*/\1/p'; }
-E=$(losetup -f --show -o $(($(off 1) * 512)) --sizelimit $(($(size 1) * 512)) $D); R=$(losetup -f --show -o $(($(off 2) * 512)) --sizelimit $(($(size 2) * 512)) $D)
+L=$(losetup -fP --show $D); E=${L}p1 R=${L}p2; for _ in $(seq 20); do [ -b "$R" ] && break; sleep .5; done
 mkfs.fat -F32 "$E" >/dev/null; mkfs.ext4 -q "$R"
 up() { mount "$R" $M; mkdir -p $M/boot; mount "$E" $M/boot; }; down() { sync; umount -R $M; sync; }
 in_() { arch-chroot $M bash -c "$1"; }; tux() { arch-chroot -u tux $M env HOME=/home/tux WADDLE_REPO="$WADDLE_REPO" WADDLE_BRANCH="$WADDLE_BRANCH" bash -c "cd; $1"; }
@@ -55,6 +54,7 @@ def cmd(c):
     except OSError: pass
 while q.poll() is None and time.time()-t0<240:
     t=time.time()-t0; f=f'/tmp/{name}-{int(t*10):05d}.ppm'; cmd(f'screendump {f}'); shots.append((t,f)); time.sleep(.8)
+    if 'grub rescue' in open(ser,errors='replace').read(): break
     if ready is None and 'READY' in open(ser,errors='replace').read(): ready=time.time()
     if typed and ready and time.time()-ready>8:
         for ch in typed: cmd('sendkey '+ch); time.sleep(.15)
@@ -65,7 +65,7 @@ keep=[]; last=None
 for t,f in shots:
     try: im=Image.open(f).convert('RGB').resize((640,360))
     except Exception as e: print(f,e) if len(keep)<1 else 0; continue
-    k=list(im.resize((32,18)).convert('L').getdata())
+    k=im.resize((32,18)).convert('L').tobytes()
     if last is None or max(abs(a-b) for a,b in zip(k,last))>14: keep.append((t,im)); last=k
 keep=keep if len(keep)<=20 else [keep[i*len(keep)//20] for i in range(20)]
 if not keep: sys.exit()
