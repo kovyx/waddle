@@ -10,6 +10,7 @@ case $1 in
   xbps) xbps-install -Syu xbps >/dev/null; xbps-install -Syu sudo curl tar xz bash gcc pam-devel sway dbus shadow util-linux >/dev/null; stub;;
 esac
 useradd -m tux 2>/dev/null || true; echo "tux:right-one" | chpasswd; mkdir -p /etc/sudoers.d; echo "tux ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/tux; chmod 440 /etc/sudoers.d/tux
+cp "$(command -v sway)" /usr/local/bin/sway        # a copy without its real-time right, which containers refuse
 gcc -o /tmp/pam /w/test/pam.c -lpam; chmod 755 /tmp/pam
 as() { su tux -s /bin/bash -c "cd; export PATH=\$HOME/.local/bin:/usr/local/bin:/usr/bin:/usr/sbin; export WADDLE_REPO='$WADDLE_REPO' WADDLE_BRANCH='$WADDLE_BRANCH'; $1"; }
 as "bash /w/get.sh --check"

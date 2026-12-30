@@ -156,7 +156,7 @@ sound(){        # name, volume 0-1
   local d f IFS=: all="${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share}:/usr/share:/run/current-system/sw/share:$HOME/.nix-profile/share"
   for d in $all; do
     f=$d/sounds/freedesktop/stereo/$1.oga; [ -r "$f" ] || continue
-    pw-play --volume="${2:-1}" "$f" 2>/dev/null || paplay "$f"; return
+    pw-play --volume="${2:-1}" "$f" 2>/dev/null || paplay "$f" 2>/dev/null; return
   done; return 1
 }
 case $1 in

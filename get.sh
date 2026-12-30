@@ -23,7 +23,7 @@ cmd() { command -v "$1" >/dev/null 2>&1; }
 
 # --- what is there already. This looks for the programs and fonts themselves, so it does not matter how they were installed
 font() { local all; all=$(fc-list : family 2>/dev/null || true); grep -q "$1" <<<"$all"; }
-ver() { { "$@" --version 2>/dev/null || true; } | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sed -n 1p; }
+ver() { { "$@" --version 2>/dev/null || true; } | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sed -n 1p || true; }
 have() {
   local d
   case $1 in
@@ -36,7 +36,7 @@ have() {
     papirus) for d in "$HOME/.local/share" "$HOME/.nix-profile/share" /run/current-system/sw/share /usr/local/share /usr/share; do [ -d "$d/icons/Papirus" ] && return 0; done; return 1;;
     clipboard) cmd wl-copy;;
     notify) cmd notify-send;;
-    power) cmd powerprofilesctl || cmd tlp;;         # TLP and power-profiles-daemon can't live together
+    power) cmd powerprofilesctl || cmd tuned-ppd || [ -x /usr/sbin/tuned-ppd ] || cmd tlp;;         # TLP and power-profiles-daemon can't live together
     # Parts of Qt that some distros pack separately
     effects) qml QtQuick/Effects;;
     shapes) qml QtQuick/Shapes;;
