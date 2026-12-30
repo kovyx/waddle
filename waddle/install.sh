@@ -7,6 +7,7 @@ SRC=$(cd "$(dirname "$(realpath "$0")")" && pwd)
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}; DEST=$CFG/quickshell/waddle; CONF=$CFG/waddle; BIN=$HOME/.local/bin; NOW=$(date +%Y%m%d-%H%M%S)
 case "$1" in ""|--enable) ;; *) sed -n '2,4p' "$0"; exit 1;; esac
 missing=(); for p in qs:Quickshell Hyprland:Hyprland jq:jq fc-list:fontconfig; do command -v "${p%%:*}" >/dev/null || missing+=("${p#*:}"); done
+same(){ [ "$(cat "$1" 2>/dev/null)" = "$(cat "$2" 2>/dev/null)" ]; }
 font(){ local all; all=$(fc-list : family 2>/dev/null); grep -q "$1" <<<"$all"; }
 font "Material Symbols Rounded" || missing+=("the font Material Symbols Rounded")
 [ ${#missing[@]} = 0 ] || { echo "Missing. Get these first, then run this again (the one-line installer in the README does it for you):"; printf '  %s\n' "${missing[@]}"; exit 1; }
@@ -20,8 +21,8 @@ fi
 mkdir -p "$CONF" "$BIN"
 for f in hyprland.lua waddle.lua waddle.conf; do
   if [ ! -e "$CONF/$f" ]; then cp "$DEST/hypr/$f" "$CONF/$f"
-  elif cmp -s "$DEST/hypr/$f" "$CONF/$f"; then :
-  elif cmp -s "$OLD/$f" "$CONF/$f"; then cp "$DEST/hypr/$f" "$CONF/$f"         # never edited, so it just gets newer
+  elif same "$DEST/hypr/$f" "$CONF/$f"; then :
+  elif [ -e "$OLD/$f" ] && same "$OLD/$f" "$CONF/$f"; then cp "$DEST/hypr/$f" "$CONF/$f"         # never edited, so it just gets newer
   else cp "$DEST/hypr/$f" "$CONF/$f.new"; echo "Kept your $CONF/$f, the new version is next to it as $f.new"; fi
 done
 if [ -e "$BIN/waddle" ] && [ "$(realpath "$BIN/waddle")" != "$DEST/bin/waddle" ]; then mv "$BIN/waddle" "$BIN/waddle.backup-$NOW"; echo "Moved an older $BIN/waddle to waddle.backup-$NOW"; fi

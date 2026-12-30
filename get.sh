@@ -221,7 +221,7 @@ packages() {
     echo "  They go into your own profile. To have them in your NixOS configuration instead, see the README."
     ask "Install them with nix profile?" || die "Stopped. Nothing was changed."
     local nx=(nix --extra-experimental-features "nix-command flakes")
-    "${nx[@]}" profile install "github:$REPO/$BRANCH" || die "Nix could not install them. Waddle was not installed."
+    "${nx[@]}" profile install --no-write-lock-file "github:$REPO/$BRANCH" || die "Nix could not install them. Waddle was not installed."
     export PATH="$HOME/.nix-profile/bin:${XDG_STATE_HOME:-$HOME/.local/state}/nix/profile/bin:$PATH"
   elif [ ${#pk[@]} -gt 0 ]; then
     ask "Install them${SUDO:+ with ${SUDO##*/}}?" || die "Stopped. Nothing was changed."

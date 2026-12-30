@@ -13,7 +13,7 @@ Item {
     signal gone()
     implicitHeight: col.implicitHeight + th.px(24)
     property bool open: false
-    readonly property bool long: body.implicitHeight > th.px(50)
+    readonly property bool tall: body.implicitHeight > th.px(50)
 
     function fling(dir: int): void { if (!Motion.moves) { gone(); return; } out.to = dir * (width + 60); out.restart(); }
     NumberAnimation { id: out; target: slab; property: "x"; duration: Math.max(1, Motion.normal); easing.type: Easing.InQuad; onFinished: card.gone() }
@@ -74,7 +74,7 @@ Item {
                             onLinkActivated: l => { if (/^https?:/.test(l)) Qt.openUrlExternally(l); }
                         }
                     }
-                    Txt { visible: card.long; text: card.open ? "Show less" : "Show more"; size: 11.5; color: th.accent; font.weight: Font.DemiBold; TapHandler { onTapped: card.open = !card.open } HoverHandler { cursorShape: Qt.PointingHandCursor } }
+                    Txt { visible: card.tall; text: card.open ? "Show less" : "Show more"; size: 11.5; color: th.accent; font.weight: Font.DemiBold; TapHandler { onTapped: card.open = !card.open } HoverHandler { cursorShape: Qt.PointingHandCursor } }
                 }
             }
             Flow {
