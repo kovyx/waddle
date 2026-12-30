@@ -6,6 +6,8 @@ qsw(){ local c=$1; shift; qs "$c" -p "$DIR" "$@"; }
 running(){ qs list -p "$DIR" 2>/dev/null | grep -q '^Instance'; }
 need(){ running || { echo "Waddle is not running. Start it with: waddle start"; exit 1; }; }
 start(){
+  # Told to stop but not gone yet (saving a crash report can take a while): wait, or nobody would be left
+  local stop=$XDG_RUNTIME_DIR/waddle-stop-$WAYLAND_DISPLAY; for _ in $(seq 200); do [ -e "$stop" ] && running || break; sleep .1; done
   running && { echo "already running"; return; }
   [ -n "$WAYLAND_DISPLAY" ] || { echo "no Wayland session here"; exit 1; }
   local t; t=$(jq -r '.system.iconTheme // empty' "$CONF/settings.json" 2>/dev/null)
@@ -119,7 +121,7 @@ case $1 in
 start) shift; start "$@";;
 _keep) shift; keep "$@";;
 stop) running && halt || echo "not running";;
-restart) running && { halt >/dev/null; for _ in $(seq 20); do sleep .1; [ -e "$XDG_RUNTIME_DIR/waddle-stop-$WAYLAND_DISPLAY" ] || break; done; }; start;;
+restart) running && { halt >/dev/null; for _ in $(seq 200); do sleep .1; [ -e "$XDG_RUNTIME_DIR/waddle-stop-$WAYLAND_DISPLAY" ] || break; done; }; start;;
 status) running && qs list -p "$DIR" || { echo "not running"; exit 1; };;
 log) shift; qsw log "$@";;
 open|toggle) need; [ -n "$2" ] || { usage; exit 1; }; qsw ipc call panel $1 "$2";;
