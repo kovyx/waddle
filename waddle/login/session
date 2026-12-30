@@ -1,0 +1,6 @@
+#!/bin/bash
+# Starts the chosen desktop with a clean black console, so nothing it prints flashes by. Runs as the person who logged in.
+printf '\033[2J\033[H\033[?25l'
+d=${XDG_STATE_HOME:-$HOME/.local/state}/waddle; log=$d/session.log
+{ mkdir -p "$d" && : > "$log"; } 2>/dev/null || log=/dev/null
+exec "$@" >> "$log" 2>&1

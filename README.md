@@ -1,0 +1,48 @@
+# Waddle
+
+A whole desktop for Hyprland, made with Quickshell. Bar with a living island, control centre, launcher, dashboard, lyrics, lock screen, games, and a mode where you **click anything on the screen and change how it looks**.
+
+![The desktop with the control centre open](pictures/desk.webp)
+
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kovyx/waddle/main/get.sh | bash
+```
+
+Made for Arch and its relatives. It shows the packages it wants and asks before installing them, and asks before it touches your Hyprland config (one line, after a backup). Run the same line again to update; your settings stay.
+
+Needs Hyprland 0.55 or newer. On other distros, install Hyprland, Quickshell 0.3, `jq` and the fonts yourself first.
+
+| Add this to the end | |
+|---|---|
+| `-s -- -y` | ask nothing |
+| `-s -- --no-on` | leave my Hyprland config alone |
+| `-s -- --lite` | only the packages it can't do without |
+
+Then log out and pick Hyprland. `waddle off` goes back to your own config at the next login.
+
+**Rather read it first?** Good habit:
+
+```bash
+git clone https://github.com/kovyx/waddle && cd waddle && cat get.sh waddle/install.sh && waddle/install.sh --enable
+```
+
+## Pictures
+
+| | |
+|---|---|
+| ![Customise mode](pictures/custom.webp) **Customise mode**: Super+Shift+E, then click what you want to change | ![Dashboard](pictures/dash.webp) **Dashboard**: Super+G |
+| ![Launcher](pictures/launcher.webp) **Launcher**: tap Super | ![The control centre in eight styles](pictures/styles.webp) **Ready-made styles**, for one thing or for everything |
+
+## More
+
+- [Everything it does, all shortcuts and settings](waddle/README.md)
+- Every shortcut on screen: Super+F1
+- Something missing? `waddle doctor`
+- Stuck on the lock screen? Ctrl+Alt+F3, log in, `waddle unlock`
+- Remove: `~/.config/quickshell/waddle/uninstall.sh`
+
+Weather and lyrics are the only things that go online, and both are off until you turn them on. The boot logo and login screen are separate and optional: read [that part](waddle/README.md#boot-logo-and-login-screen) first.
+
+[Credits](CREDITS.md)

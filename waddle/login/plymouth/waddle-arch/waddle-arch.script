@@ -1,0 +1,39 @@
+// The logo draws itself, then shimmers until the login screen takes over. 50 ticks a second.
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+INTRO = 70;
+LOOP = 60;
+for (i = 0; i < INTRO; i++) intro[i] = Image("in-" + i + ".png");
+for (i = 0; i < LOOP; i++) loop[i] = Image("loop-" + i + ".png");
+
+logo = Sprite(intro[0]);
+logo.SetX(Window.GetX() + Math.Int((Window.GetWidth() - intro[0].GetWidth()) / 2));
+logo.SetY(Window.GetY() + Math.Int((Window.GetHeight() - intro[0].GetHeight()) / 2));
+
+tick = 0;
+fun refresh() {
+    if (tick < INTRO) logo.SetImage(intro[tick]);
+    else logo.SetImage(loop[Math.Int((tick - INTRO) / 2) % LOOP]);
+    tick++;
+}
+Plymouth.SetRefreshFunction(refresh);
+
+// Only used if a disk ever asks for a password
+ask = Sprite();
+dots = Sprite();
+fun place(sprite, image, y) {
+    sprite.SetImage(image);
+    sprite.SetX(Window.GetX() + Math.Int((Window.GetWidth() - image.GetWidth()) / 2));
+    sprite.SetY(Window.GetY() + Math.Int(Window.GetHeight() * y));
+    sprite.SetOpacity(1);
+}
+fun password(prompt, count) {
+    place(ask, Image.Text(prompt, 0.75, 0.75, 0.75), 0.70);
+    text = "";
+    for (i = 0; i < count; i++) text += "* ";
+    place(dots, Image.Text(text + " ", 1, 1, 1), 0.75);
+}
+fun normal() { ask.SetOpacity(0); dots.SetOpacity(0); }
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayNormalFunction(normal);

@@ -1,0 +1,21 @@
+#!/bin/bash
+# sync [folder]: copies the wallpaper, colours and a few settings to where the login screen can read them. Runs as you, not as root.
+L=${1:-/var/lib/waddle-login/look}; C=${WADDLE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/waddle}; S=${XDG_STATE_HOME:-$HOME/.local/state}/waddle
+[ -d "$L" ] && [ -w "$L" ] || exit 1
+[ -f "$C/settings.json" ] || exit 0
+umask 022; put(){ cat > "$L/.$1.new" && mv -f "$L/.$1.new" "$L/$1"; }
+wall=$(jq -r '.wallpaper.path // ""' "$C/settings.json"); wall=${wall/#\~/$HOME}
+case $wall in
+  live:*) wall=$(dirname "$(dirname "$(realpath "$0")")")/assets/fx/${wall#live:}.jpg;;     # a still of the moving ones
+  *.mp4|*.webm|*.mkv|*.mov|*.gif) t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; ffmpeg -loglevel quiet -y -i "$wall" -frames:v 1 -q:v 3 "$t/still.jpg" < /dev/null; wall=$t/still.jpg;;
+esac
+[ -f "$wall" ] || wall=$(dirname "$(dirname "$(realpath "$0")")")/assets/rainy-city.png
+cmp -s "$wall" "$L/wallpaper" || put wallpaper < "$wall"
+# only what the login screen shows; no commands, folders or app lists
+jq --arg w "$L/wallpaper" '{version, appearance, corners, motion, clock, login, wallpaper: {path: $w, perScreen: {}}} | with_entries(select(.value != null))' "$C/settings.json" | put settings.json
+[ -f "$S/theme.json" ] && put theme.json < "$S/theme.json"
+jq -r '.login.layouts // "us"' "$C/settings.json" | put layout
+s=$(hyprctl monitors -j 2>/dev/null | jq -r '.[0].scale // empty' 2>/dev/null); [ -n "$s" ] && echo "$s" | put scale
+face=$(jq -r '.login.avatar // ""' "$C/settings.json"); face=${face/#\~/$HOME}; [ -f "$face" ] || face=$HOME/.face
+if [ -f "$face" ]; then cmp -s "$face" "$L/avatar-$(id -un)" || put "avatar-$(id -un)" < "$face"; else rm -f "$L/avatar-$(id -un)"; fi
+exit 0

@@ -1,0 +1,31 @@
+#!/bin/bash
+# What greetd starts: the login screen, and a plain text login if that ever fails. Runs as the greeter user.
+APP=$(dirname "$(dirname "$(realpath "$0")")"); LOOK=/var/lib/waddle-login/look; H=/var/lib/waddle-login/home
+[ -w "$H" ] || H=$(mktemp -d)
+export HOME=$H XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+export XDG_CONFIG_HOME=$H/config XDG_STATE_HOME=$H/state XDG_CACHE_HOME=$H/cache WADDLE_CONFIG_DIR=$H/config/waddle WADDLE_LOGIN_APP=$APP WADDLE_LOGIN_RUN=$H/run WADDLE_LOGIN_LOOK=$LOOK
+ulimit -c 0; umask 077
+printf '\033[2J\033[H\033[?25l'      # black, no cursor, until the login screen is there
+mkdir -p "$H/config/waddle" "$H/state/waddle" "$H/cache" "$H/run"
+rm -f "${H:?}/run/ready" "${H:?}/run/launched"
+# A fresh copy of your look each time. Text and a picture only, nothing from there is run.
+[ -f "$LOOK/settings.json" ] && head -c 200000 "$LOOK/settings.json" > "$H/config/waddle/settings.json"
+[ -f "$LOOK/theme.json" ] && head -c 20000 "$LOOK/theme.json" > "$H/state/waddle/theme.json"
+tries=$(cat "$H/tries" 2>/dev/null); case $tries in ''|*[!0-9]*) tries=0;; esac
+if [ "$tries" -lt 2 ]; then
+  start-hyprland -- -c "$APP/login/hyprland.lua" > "$H/hyprland.log" 2>&1 &
+  h=$!
+  trap 'kill $h 2>/dev/null; exit 143' TERM HUP INT       # the computer is shutting down, that is not a failure
+  # it has to say "ready" within 25 seconds, or it counts as broken
+  for _ in $(seq 50); do sleep .5; [ -e "$H/run/ready" ] && break; kill -0 $h 2>/dev/null || break; done
+  since=$SECONDS
+  if [ -e "$H/run/ready" ]; then wait $h; else kill $h 2>/dev/null; sleep 1; kill -9 $h 2>/dev/null; fi
+  if [ -e "$H/run/launched" ] || { [ -e "$H/run/ready" ] && [ $((SECONDS - since)) -ge ${WADDLE_LOGIN_OK:-20} ]; } || [ "$(systemctl is-system-running 2>/dev/null)" = stopping ]; then
+    rm -f "${H:?}/tries"; exit 0
+  fi
+  echo $((tries + 1)) > "$H/tries"; exit 1       # greetd starts this again
+fi
+rm -f "${H:?}/tries"
+printf '\033c\033[?25h\n  The graphical login did not start, so here is a plain one.\n  Log: %s\n\n' "$H/hyprland.log"
+s="start-hyprland"; command -v uwsm >/dev/null && s="uwsm start -e -D Hyprland hyprland.desktop"
+exec agreety --cmd "$s"

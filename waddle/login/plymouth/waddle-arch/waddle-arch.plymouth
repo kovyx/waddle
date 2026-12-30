@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Waddle Arch
+Description=A white Arch logo that draws itself
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/waddle-arch
+ScriptFile=/usr/share/plymouth/themes/waddle-arch/waddle-arch.script

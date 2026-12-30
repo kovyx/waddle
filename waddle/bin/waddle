@@ -1,0 +1,145 @@
+#!/bin/bash
+# waddle: start, stop and talk to the shell
+SELF=$(realpath "$0"); DIR=${WADDLE_DIR:-$(dirname "$(dirname "$SELF")")}
+CONF=${WADDLE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/waddle}
+qsw(){ local c=$1; shift; qs "$c" -p "$DIR" "$@"; }
+running(){ qs list -p "$DIR" 2>/dev/null | grep -q '^Instance'; }
+need(){ running || { echo "Waddle is not running. Start it with: waddle start"; exit 1; }; }
+start(){
+  running && { echo "already running"; return; }
+  [ -n "$WAYLAND_DISPLAY" ] || { echo "no Wayland session here"; exit 1; }
+  local t; t=$(jq -r '.system.iconTheme // empty' "$CONF/settings.json" 2>/dev/null)
+  export QS_ICON_THEME=${t:-Papirus-Dark}
+  setsid -f "$SELF" _keep "$@" >/dev/null 2>&1 < /dev/null
+  for _ in $(seq 40); do sleep .1; running && return; done
+  echo "Waddle did not come up, see: waddle log"; return 1
+}
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/waddle
+halt(){ touch "$XDG_RUNTIME_DIR/waddle-stop-$WAYLAND_DISPLAY"; qsw kill; }
+# Runs the shell and brings it back if it goes away by itself. Gives up after 5 times in a minute, or when the session ends.
+keep(){
+  local n=0 since=$SECONDS code stop=$XDG_RUNTIME_DIR/waddle-stop-$WAYLAND_DISPLAY sock=$WAYLAND_DISPLAY
+  [ "${sock#/}" = "$sock" ] && sock=$XDG_RUNTIME_DIR/$sock
+  rm -f "$stop"; mkdir -p "$STATE"
+  export QS_DISABLE_CRASH_HANDLER=1     # this loop does that job, and two of them would start two shells
+  while :; do
+    qs -p "$DIR" "$@"; code=$?
+    [ -e "$stop" ] && { rm -f "$stop"; return; }
+    [ -S "$sock" ] || return
+    echo "$(date '+%F %T') stopped by itself, exit code $code (137 killed, 143 asked to stop, 0 closed normally)" >> "$STATE/restarts.log"
+    [ $((SECONDS - since)) -gt 60 ] && { n=0; since=$SECONDS; }
+    n=$((n + 1)); [ $n -gt 5 ] && { echo "$(date '+%F %T') gave up" >> "$STATE/restarts.log"; return 1; }
+    sleep .5
+  done
+}
+usage(){ cat <<'U'
+waddle start | stop | restart | status | log
+waddle open <panel> | toggle <panel> | close      panels: launcher controls notifications calendar
+                                                  media overview wallpaper session screenshot keys
+waddle settings [page]
+waddle get <section.key> | set <section.key> <value> | reset <section.key>
+waddle lock | unlock        unlock also works from a text console (Ctrl+Alt+F3) if you ever get stuck
+waddle do <action>          for example: waddle do dark   (run it with a wrong name to list them)
+waddle volume <+/-n> | brightness <+/-n> | mute | mic | media play|next|prev
+waddle on | off             use Waddle's own Hyprland config the next time you log in to Hyprland, or stop doing so
+waddle login preview         look at the login screen right now, in a window over everything
+waddle login install | remove | update      boot logo and login screen (asks for your sudo password)
+waddle kitty on | off       let the kitty terminal use Waddle's colours, or stop doing so
+waddle doctor               check that everything it needs is there
+U
+}
+# From a text console the session variables are missing: find the running Hyprland and borrow them.
+borrow(){
+  export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+  [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ] || HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$XDG_RUNTIME_DIR/hypr" 2>/dev/null | head -1)
+  export HYPRLAND_INSTANCE_SIGNATURE
+  [ -n "$WAYLAND_DISPLAY" ] || WAYLAND_DISPLAY=$(hyprctl instances -j 2>/dev/null | jq -r --arg i "$HYPRLAND_INSTANCE_SIGNATURE" '.[]|select(.instance==$i).wl_socket')
+  export WAYLAND_DISPLAY
+}
+unlock(){
+  borrow
+  if running && qsw ipc --any-display call lock unlock >/dev/null 2>&1; then echo "unlocked"; return; fi
+  # The shell is gone or stuck. Drop its note that the screen was locked, start it again, and clear Hyprland's cover.
+  rm -f "$XDG_RUNTIME_DIR/waddle-locked-$HYPRLAND_INSTANCE_SIGNATURE"
+  touch "$XDG_RUNTIME_DIR/waddle-stop-$WAYLAND_DISPLAY"; qsw kill --any-display >/dev/null 2>&1; sleep .6
+  hyprctl eval 'hl.clear_crashed_lockscreen()' >/dev/null 2>&1
+  start && echo "Waddle was not answering, so it was restarted without the lock"
+}
+doctor(){
+  local bad=0; ok(){ printf '  \e[32mok\e[0m       %s\n' "$1"; }; miss(){ printf '  \e[3%sm%-8s\e[0m %s\n' "$1" "$2" "$3"; }
+  echo "Needed:"; for c in qs Hyprland hyprctl jq; do command -v $c >/dev/null && ok $c || { miss 1 missing $c; bad=1; }; done
+  echo "Nice to have (the matching feature hides or says so without it):"
+  while read -r c w; do command -v $c >/dev/null && ok "$c" || miss 3 missing "$c, for $w"; done <<L
+wpctl volume
+nmcli Wi-Fi
+brightnessctl brightness
+cliphist clipboard history
+wl-copy clipboard
+grim screenshots
+wf-recorder screen recording
+hyprpicker the colour picker
+hyprsunset night light
+powerprofilesctl power profiles
+cava the music visualizer
+notify-send its own messages
+swappy editing screenshots
+L
+  echo "Fonts:"; local all; all=$(fc-list : family); for f in "Material Symbols Rounded" "Inter" "Bebas Neue" "JetBrainsMono Nerd Font"; do grep -q "$f" <<<"$all" && ok "$f" || { miss 1 missing "$f"; [ "$f" = "Material Symbols Rounded" ] && bad=1; }; done
+  echo "Hyprland config:"; [ -e "$CONF/on" ] && echo "  waddle is on" || echo "  waddle is off (waddle on)"
+  grep -qs -- '-- waddle$' "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua" && echo "  switch line is in hyprland.lua" || echo "  no switch line in hyprland.lua, see the README"
+  return $bad
+}
+kittyconf(){
+  local k=${XDG_CONFIG_HOME:-$HOME/.config}/kitty/kitty.conf line='include ../waddle/kitty-colors.conf' b
+  case $1 in
+  on) grep -qsxF "$line" "$k" && { echo "kitty already uses Waddle's colours"; return; }
+      mkdir -p "$(dirname "$k")"; b=$k.before-waddle-$(date +%Y%m%d-%H%M%S); [ -e "$k" ] && cp -p "$k" "$b" && echo "Backup: $b"
+      printf '\n# waddle: colours from the wallpaper, keep this last (waddle kitty off removes it)\n%s\n' "$line" >> "$k"; echo "kitty now uses Waddle's colours";;
+  off) grep -qsxF "$line" "$k" || { echo "kitty was not using Waddle's colours"; return; }
+      b=$(mktemp); grep -vxF "$line" "$k" | grep -v '^# waddle: colours from the wallpaper' | sed -e '${/^$/d}' > "$b"; cat "$b" > "$k"; rm -f "$b"; echo "kitty is back to its own colours";;
+  *) usage; return 1;;
+  esac
+}
+login(){
+  case $1 in
+  preview)
+    [ -n "$WAYLAND_DISPLAY" ] || { echo "no Wayland session here"; return 1; }
+    # everything it may write goes to a throwaway folder, so a preview never changes your settings
+    local t; t=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/waddle-preview.XXXXXX") || return 1
+    mkdir -p "$t"/{look,run,config/waddle,state/waddle,cache}
+    "$DIR/login/sync" "$t/look"; cp "$t/look/settings.json" "$t/config/waddle/" 2>/dev/null; cp "$t/look/theme.json" "$t/state/waddle/" 2>/dev/null
+    XDG_CONFIG_HOME=$t/config XDG_STATE_HOME=$t/state XDG_CACHE_HOME=$t/cache WADDLE_CONFIG_DIR=$t/config/waddle WADDLE_LOGIN_LOOK=$t/look WADDLE_LOGIN_RUN=$t/run WADDLE_LOGIN_DEMO=1 QS_DISABLE_CRASH_HANDLER=1 qs -p "$DIR/login.qml" >"$t/log" 2>&1
+    rm -rf "${t:?}";;
+  install|remove|update) sudo "$DIR/login/setup.sh" "$1";;
+  sync) "$DIR/login/sync" || { echo "The login screen is not installed"; return 1; };;
+  *) usage; return 1;;
+  esac
+}
+case $1 in
+start) shift; start "$@";;
+_keep) shift; keep "$@";;
+stop) running && halt || echo "not running";;
+restart) running && { halt >/dev/null; for _ in $(seq 20); do sleep .1; [ -e "$XDG_RUNTIME_DIR/waddle-stop-$WAYLAND_DISPLAY" ] || break; done; }; start;;
+status) running && qs list -p "$DIR" || { echo "not running"; exit 1; };;
+log) shift; qsw log "$@";;
+open|toggle) need; [ -n "$2" ] || { usage; exit 1; }; qsw ipc call panel $1 "$2";;
+close) need; qsw ipc call panel close;;
+settings) need; qsw ipc call settings open "${2:-}";;
+get|reset) need; qsw ipc call settings $1 "$2";;
+set) need; qsw ipc call settings set "$2" "$3";;
+lock) case "$2" in "") need; qsw ipc call lock lock;; state) need; qsw ipc call lock state;; *) echo "waddle lock | waddle lock state"; exit 1;; esac;;
+unlock) unlock;;
+do) need; qsw ipc call do run "$2";;
+volume|brightness) need; qsw ipc call do $1 -- "${2#+}";;
+mute|mic) need; qsw ipc call do $1;;
+media) need; qsw ipc call do media "$2";;
+ipc) shift; qsw ipc "$@";;
+on) grep -qs -- '-- waddle$' "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua" || { echo "hyprland.lua has no Waddle switch yet. Run: $DIR/install.sh --enable"; exit 1; }
+    touch "$CONF/on"; echo "On. The next Hyprland login starts with Waddle. Back: waddle off";;
+off) rm -f "$CONF/on"; echo "Off. The next Hyprland login uses your own config again.";;
+kitty) kittyconf "$2";;
+login) login "$2";;
+doctor) doctor;;
+""|-h|--help|help) usage;;
+*) usage; exit 1;;
+esac
