@@ -43,7 +43,7 @@ import socket,subprocess,sys,time,glob
 from PIL import Image,ImageDraw
 name,typed=sys.argv[1],sys.argv[2]; ser=f'/out/{name}.txt'; open(ser,'w').close()
 subprocess.run(['cp','/usr/share/edk2/x64/OVMF_VARS.4m.fd','/tmp/vars.fd'],check=True)
-q=subprocess.Popen(['qemu-system-x86_64','-machine','q35','-accel','kvm','-accel','tcg','-cpu','max','-smp','4','-m','4096','-vga','none','-device','virtio-vga,xres=1280,yres=720','-display','none','-net','none','-serial',f'file:{ser}','-drive','if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd','-drive','if=pflash,format=raw,file=/tmp/vars.fd','-drive','file=/tmp/disk.img,format=raw,if=virtio','-monitor','unix:/tmp/mon,server,nowait','-no-reboot'])
+q=subprocess.Popen(['qemu-system-x86_64','-machine','q35','-accel','kvm','-accel','tcg','-cpu','max','-smp','4','-m','4096','-vga','none','-device','virtio-vga,xres=1280,yres=720','-display','none','-net','none','-serial',f'file:{ser}','-drive','if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd','-drive','if=pflash,format=raw,file=/tmp/vars.fd','-drive','file=/tmp/disk.img,format=raw,if=virtio','-monitor','unix:/tmp/mon,server,nowait','-no-reboot'],stdout=open(f'/out/{name}-qemu.txt','w'),stderr=subprocess.STDOUT)
 for _ in range(50):
     try: s=socket.socket(socket.AF_UNIX); s.connect('/tmp/mon'); break
     except OSError: time.sleep(.2)
@@ -58,19 +58,21 @@ while q.poll() is None and time.time()-t0<240:
     if typed and ready and time.time()-ready>8:
         for ch in typed: cmd('sendkey '+ch); time.sleep(.15)
         cmd('sendkey ret'); typed=''
+print(f'{name}: ran {time.time()-t0:.0f}s, qemu said {q.poll()}, pictures {sum(1 for _,f in shots if glob.glob(f))} of {len(shots)}, serial {len(open(ser,errors="replace").read())} bytes')
 if q.poll() is None: q.kill(); print('it did not switch itself off')
 keep=[]; last=None
 for t,f in shots:
     try: im=Image.open(f).convert('RGB').resize((640,360))
-    except Exception: continue
+    except Exception as e: print(f,e) if len(keep)<1 else 0; continue
     k=list(im.resize((32,18)).convert('L').getdata())
     if last is None or max(abs(a-b) for a,b in zip(k,last))>14: keep.append((t,im)); last=k
 keep=keep if len(keep)<=20 else [keep[i*len(keep)//20] for i in range(20)]
+if not keep: sys.exit()
 W=Image.new('RGB',(4*640,((len(keep)+3)//4)*360)); d=ImageDraw.Draw(W)
 for i,(t,im) in enumerate(keep): W.paste(im,(640*(i%4),360*(i//4))); d.text((640*(i%4)+8,360*(i//4)+6),f'{t:.1f}s',fill='#f0f')
 W.save(f'/out/{name}.png')
 P
-down; python3 /tmp/vm.py on rightone; grep -a REPORT /out/on.txt || { tail -20 /out/on.txt; fail "it did not start"; }
+down; python3 /tmp/vm.py on rightone; grep -a REPORT /out/on.txt || { cat /out/on-qemu.txt; tail -20 /out/on.txt; fail "it did not start"; }
 grep -aq "REPORT greetd=active session=yes .*splash=1" /out/on.txt || { tail -30 /out/on.txt; fail "not what it should be"; }
 
 echo "== remove"; up; tux "~/.local/bin/waddle login remove" | tail -5; [ "$(sum | tail -1)" = "$(tail -1 <<<"$before")" ] || fail "remove left the boot settings changed"
