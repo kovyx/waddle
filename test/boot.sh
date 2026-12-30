@@ -3,7 +3,7 @@
 # Then logs in on the login screen, removes everything again and starts it once more. Pictures end up in /out.
 set -e; M=/mnt/arch; D=/tmp/disk.img; mkdir -p $M /out
 fail() { echo "FAILED: $*"; tail -30 $M/var/lib/waddle-login/build.log 2>/dev/null; exit 1; }
-pacman -Syu --noconfirm --needed arch-install-scripts dosfstools e2fsprogs gptfdisk qemu-system-x86 qemu-hw-display-virtio-vga edk2-ovmf python python-pillow >/tmp/p 2>&1 || { tail /tmp/p; exit 1; }
+pacman -Syu --noconfirm --needed arch-install-scripts dosfstools e2fsprogs gptfdisk qemu-system-x86 qemu-hw-display-virtio-vga qemu-hw-display-virtio-gpu edk2-ovmf python python-pillow >/tmp/p 2>&1 || { tail /tmp/p; exit 1; }
 truncate -s 14G $D; sgdisk -n1:1M:+1500M -t1:ef00 -n2:0:0 $D >/dev/null
 off() { sgdisk -i "$1" $D | sed -n 's/^First sector: \([0-9]*\).*/\1/p'; }; size() { sgdisk -i "$1" $D | sed -n 's/^Partition size: \([0-9]*\).*/\1/p'; }
 E=$(losetup -f --show -o $(($(off 1) * 512)) --sizelimit $(($(size 1) * 512)) $D); R=$(losetup -f --show -o $(($(off 2) * 512)) --sizelimit $(($(size 2) * 512)) $D)
@@ -39,18 +39,19 @@ tux "bash -s -- --full -y --lite < /w/get.sh" > /tmp/log 2>&1 || { tail -40 /tmp
 grep -vE "^\(|%|^ |^$" /tmp/log | tail -12; sed -n '/Boot logo and login/,$p' /tmp/log
 [ -e $M/etc/grub.d/06_waddle ] || fail "the boot part is not there"; [ "$(readlink $M/etc/systemd/system/display-manager.service)" ] || fail "greetd is not on"
 echo "== start"; cat > /tmp/vm.py <<'P'
-import socket,subprocess,sys,time,glob
+import socket,subprocess,sys,time,glob,os
 from PIL import Image,ImageDraw
 name,typed=sys.argv[1],sys.argv[2]; ser=f'/out/{name}.txt'; open(ser,'w').close()
 subprocess.run(['cp','/usr/share/edk2/x64/OVMF_VARS.4m.fd','/tmp/vars.fd'],check=True)
-q=subprocess.Popen(['qemu-system-x86_64','-machine','q35','-accel','kvm','-accel','tcg','-cpu','max','-smp','4','-m','4096','-vga','none','-device','virtio-vga,xres=1280,yres=720','-display','none','-net','none','-serial',f'file:{ser}','-drive','if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd','-drive','if=pflash,format=raw,file=/tmp/vars.fd','-drive','file=/tmp/disk.img,format=raw,if=virtio','-monitor','unix:/tmp/mon,server,nowait','-no-reboot'],stdout=open(f'/out/{name}-qemu.txt','w'),stderr=subprocess.STDOUT)
+q=subprocess.Popen(['qemu-system-x86_64','-machine','q35','-accel','kvm','-cpu','host','-smp','4','-m','4096','-vga',os.environ.get('VGA','std'),'-display','none','-net','none','-serial',f'file:{ser}','-drive','if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd','-drive','if=pflash,format=raw,file=/tmp/vars.fd','-drive','file=/tmp/disk.img,format=raw,if=virtio','-monitor','unix:/tmp/mon,server,nowait','-no-reboot'],stdout=open(f'/out/{name}-qemu.txt','w'),stderr=subprocess.STDOUT)
 for _ in range(50):
     try: s=socket.socket(socket.AF_UNIX); s.connect('/tmp/mon'); break
     except OSError: time.sleep(.2)
-s.settimeout(.2); t0=time.time(); ready=None; shots=[]
+s.settimeout(.2); t0=time.time(); ready=None; shots=[]; said=[]
 def cmd(c):
     try:
-        s.sendall((c+'\n').encode()); s.recv(65536)
+        s.sendall((c+'\n').encode()); time.sleep(.1); r=s.recv(65536).decode(errors='replace')
+        if 'rror' in r and len(said)<4: said.append(r)
     except OSError: pass
 while q.poll() is None and time.time()-t0<240:
     t=time.time()-t0; f=f'/tmp/{name}-{int(t*10):05d}.ppm'; cmd(f'screendump {f}'); shots.append((t,f)); time.sleep(.8)
@@ -58,7 +59,7 @@ while q.poll() is None and time.time()-t0<240:
     if typed and ready and time.time()-ready>8:
         for ch in typed: cmd('sendkey '+ch); time.sleep(.15)
         cmd('sendkey ret'); typed=''
-print(f'{name}: ran {time.time()-t0:.0f}s, qemu said {q.poll()}, pictures {sum(1 for _,f in shots if glob.glob(f))} of {len(shots)}, serial {len(open(ser,errors="replace").read())} bytes')
+print(f'{name}: ran {time.time()-t0:.0f}s, qemu said {q.poll()}, pictures {sum(1 for _,f in shots if glob.glob(f))} of {len(shots)}, serial {len(open(ser,errors="replace").read())} bytes', said)
 if q.poll() is None: q.kill(); print('it did not switch itself off')
 keep=[]; last=None
 for t,f in shots:
