@@ -33,6 +33,7 @@ X
 chmod 755 $M/usr/local/bin/report; printf '[Service]\nExecStart=/usr/local/bin/report\n[Install]\nWantedBy=multi-user.target\n' > $M/etc/systemd/system/report.service; in_ "systemctl enable -q report"
 sum() { (cd $M/boot && find . -type f ! -name grubenv | sort | xargs sha256sum | sha256sum; cd $M/etc && cat kernel/cmdline mkinitcpio.d/* grub.d/* default/grub | sha256sum); }
 
+ls $M/var/lib/pacman/sync; tux "pacman -Si jq" 2>&1 | sed -n 1,3p
 echo "== the installer, whole setup"; before=$(sum)
 tux "bash -s -- --full -y --lite < /w/get.sh" > /tmp/log 2>&1 || { tail -40 /tmp/log; fail installer; }
 grep -vE "^\(|%|^ |^$" /tmp/log | tail -12; sed -n '/Boot logo and login/,$p' /tmp/log

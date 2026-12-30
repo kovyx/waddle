@@ -127,6 +127,7 @@ offered() {
 }
 refresh() {
   case $pm in
+    pacman) compgen -G "/var/lib/pacman/sync/*.db" >/dev/null || $SUDO pacman -Sy;;        # only when there is no list at all, so never half an update
     apt) $SUDO apt-get update -q;;
     zypper) $SUDO zypper -n --gpg-auto-import-keys refresh;;
     xbps) $SUDO xbps-install -S;;
@@ -231,7 +232,7 @@ packages() {
     ask "Install them${SUDO:+ with ${SUDO##*/}}?" || die "Stopped. Nothing was changed."
     [ -n "$SUDO" ] || die "This needs sudo or doas to install packages. Nothing was changed."
     if [[ $list == *" quickshell "* ]] || [ "$distro:$codename" = debian:trixie ]; then extra_source || die "Without Quickshell there is no Waddle. Stopped."; fi
-    [ "$pm" = pacman ] || refresh || die "The list of packages could not be refreshed. Waddle was not installed."
+    refresh || die "The list of packages could not be refreshed. Waddle was not installed."
     local ok=() i; none=()
     for i in "${!pk[@]}"; do if offered "${pk[$i]}"; then ok+=("${pk[$i]}"); else case ${want[$i]} in symbols|inter|nerd) fonts+=("${want[$i]}");; *) none+=("${want[$i]}");; esac; fi; done
     for t in hyprland quickshell jq fontconfig; do [[ " ${none[*]} " == *" $t "* ]] && die "$distro has no $t in its packages. Install $t yourself and run this again. No packages were installed."; done

@@ -10,11 +10,18 @@ A whole desktop for Hyprland, made with Quickshell. Bar with a living island, co
 curl -fsSL https://raw.githubusercontent.com/kovyx/waddle/main/get.sh | bash
 ```
 
+That is the shell. On Arch it then asks if you want the **boot logo and login screen** too. To say yes to the whole setup right away:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kovyx/waddle/main/get.sh | bash -s -- --full
+```
+
 Works on every distro that has Hyprland 0.55 or newer. It finds out what you use, shows what is missing and asks before installing it, and asks before it touches your Hyprland config (one line, after a backup). Run the same line again to update; your settings stay.
 
 | Add this to the end | |
 |---|---|
-| `-s -- -y` | ask nothing |
+| `-s -- --full` | the whole setup: also the boot logo, the login screen and the terminal's colours |
+| `-s -- -y` | ask nothing (boot logo and login screen only together with `--full`) |
 | `-s -- --no-on` | leave my Hyprland config alone |
 | `-s -- --lite` | only the packages it can't do without |
 | `-s -- --check` | only say what is missing, change nothing |
@@ -39,7 +46,17 @@ Too old for it right now: Ubuntu 26.04 and Alpine, because their Hyprland is old
 
 Every change is [tried out](.github/workflows/distros.yml) on Arch, Manjaro, Debian, Ubuntu, Fedora, openSUSE, Void and Nix: install, update, lock screen password, start, uninstall. For Gentoo only the plan is checked, not the compiling.
 
-The boot logo and login screen are for Arch only.
+### Boot logo and login screen
+
+Only on Arch and its relatives so far. Your computer is checked first, and if something doesn't fit, that part is left out and it says why:
+
+| | Login screen | Boot logo, hidden GRUB menu |
+|---|---|---|
+| Arch with GRUB and one bundled kernel file (UKI) | yes | yes |
+| Arch that starts any other way | yes | not yet, your boot files are not touched |
+| Other distros | not yet | not yet |
+
+Your old boot image stays in the menu (tap F4 right after the maker's logo), and `waddle login remove` puts everything back. Look first without changing anything: `waddle login preview`.
 
 <details><summary><b>NixOS module</b></summary>
 
@@ -84,6 +101,6 @@ git clone https://github.com/kovyx/waddle && cd waddle && cat get.sh waddle/inst
 - Stuck on the lock screen? Ctrl+Alt+F3, log in, `waddle unlock`
 - Remove: `~/.config/quickshell/waddle/uninstall.sh`
 
-Weather and lyrics are the only things that go online, and both are off until you turn them on. The boot logo and login screen are separate and optional: read [that part](waddle/README.md#boot-logo-and-login-screen) first.
+Weather and lyrics are the only things that go online, and both are off until you turn them on. The boot logo and login screen are optional: [more about them](waddle/README.md#boot-logo-and-login-screen).
 
 [Credits](CREDITS.md)

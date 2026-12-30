@@ -129,7 +129,7 @@ If it feels heavy: turn off Blur (Look), set Motion to Reduced, and leave Clock 
 
 ## Boot logo and login screen
 
-Only for Arch and its relatives, with one bundled kernel file (UKI) and GRUB. It checks first and changes nothing if something does not fit.
+Only for Arch and its relatives. The login screen works on any of them, the boot logo only with GRUB and one bundled kernel file (UKI). It checks first, and what does not fit is left out.
 
 ```bash
 waddle login preview    # look at it first, nothing is changed
