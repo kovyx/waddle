@@ -84,5 +84,6 @@ echo "== computers that start another way keep their boot files"; up
 S=/home/tux/.config/quickshell/waddle/login/setup.sh; can() { local r=0; tux "sudo bash $S can" || r=$?; [ $r = 2 ] || fail "$1: expected 'only the login screen', got $r"; }
 mv $M/etc/kernel/cmdline /tmp/c; can "no saved boot settings"; mv /tmp/c $M/etc/kernel/cmdline
 cp $M/etc/mkinitcpio.d/linux.preset /tmp/c; printf 'ALL_kver="/boot/vmlinuz-linux"\nPRESETS=(default)\ndefault_image="/boot/initramfs-linux.img"\n' > $M/etc/mkinitcpio.d/linux.preset; can "ordinary kernel files"
-a=$(sum); tux "sudo bash $S install" | tail -6; [ "$(sum)" = "$a" ] || fail "it touched the boot files"; [ -e $M/etc/systemd/system/display-manager.service ] || fail "no login screen"
+a=$(sum); tux "sudo bash $S install" | tail -6; [ "$(sum)" = "$a" ] || fail "it touched the boot files"; [ -L $M/etc/systemd/system/display-manager.service ] || fail "no login screen"
+down; python3 /tmp/vm.py only rightone; grep -a REPORT /out/only.txt || fail "it did not start with only the login screen"; grep -aq "REPORT greetd=active session=yes shell=yes drop=yes splash=0" /out/only.txt || fail "not what it should be"; up
 tux "~/.local/bin/waddle login remove" | tail -2; [ "$(sum)" = "$a" ] || fail "it touched the boot files while removing"; down; echo "ALL GOOD"

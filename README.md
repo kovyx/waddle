@@ -44,7 +44,7 @@ Then log out and pick Hyprland. `waddle off` goes back to your own config at the
 
 Too old for it right now: Ubuntu 26.04 and Alpine, because their Hyprland is older than 0.55. `-s -- --check` tells you what would happen on your computer and changes nothing.
 
-Every change is [tried out](.github/workflows/distros.yml) on Arch, Manjaro, Debian, Ubuntu, Fedora, openSUSE, Void and Nix: install, update, lock screen password, start, uninstall. For Gentoo only the plan is checked, not the compiling.
+Every change is [tried out](.github/workflows/distros.yml) on Arch, Manjaro, Debian, Ubuntu, Fedora, openSUSE, Void and Nix: install, update, lock screen password, start, uninstall. For Gentoo only the plan is checked, not the compiling. On NixOS the lock screen password has not been tried yet, so test `waddle lock` once while you know the way out: Ctrl+Alt+F3, log in, `waddle unlock`. The boot logo and login screen get installed, started, logged in to and removed again in a virtual Arch computer.
 
 ### Boot logo and login screen
 
