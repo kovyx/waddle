@@ -174,7 +174,8 @@ login_off(){
   say "Login screen"; back /etc/greetd/config.toml; back /etc/pam.d/greetd
   rm -f /etc/systemd/system/plymouth-quit.service.d/waddle.conf; rmdir /etc/systemd/system/plymouth-quit.service.d 2>/dev/null
   local u d; d=$(basename "$(cat "$UNDO/dm" 2>/dev/null)" 2>/dev/null)
-  [ -n "$d" ] && [ "$d" != greetd.service ] && systemctl enable --force "$d" >/dev/null 2>&1
+  # "display-manager.service" itself means there was none before
+  case $d in greetd.service) ;; ''|display-manager.service) systemctl disable greetd.service >/dev/null 2>&1;; *) systemctl disable greetd.service >/dev/null 2>&1; systemctl enable --force "$d" >/dev/null 2>&1;; esac
   [ -e "$UNDO/units" ] && while read -r u; do systemctl enable "$u" >/dev/null 2>&1; done < "$UNDO/units"
   systemctl daemon-reload 2>/dev/null
 }

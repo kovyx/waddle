@@ -51,7 +51,7 @@ key("ALT + tab",           "switch",        "Switch windows", { repeating = true
 key("ALT + SHIFT + tab",   "switchback",    "Switch windows, backwards", { repeating = true })
 key("ALT + ALT_L",         "switchdone",    "Let go to pick the window", { release = true, transparent = true, non_consuming = true, ignore_mods = true })
 -- a terminal that drops in over everything and keeps running when you hide it
-hl.workspace_rule({ workspace = "special:drop", on_created_empty = "kitty" })
+hl.on("workspace.created", function(ws) if ws and ws.name == "special:drop" and ws.is_empty then hl.exec_cmd("kitty", { workspace = "special:drop" }) end end)
 hl.bind(mod .. " + grave", hl.dsp.workspace.toggle_special("drop"), { description = "Drop-in terminal" })
 key("Caps_Lock", "lockkeys", "Caps Lock", { non_consuming = true, locked = true, ignore_mods = true })
 key("Num_Lock",  "lockkeys", "Num Lock",  { non_consuming = true, locked = true, ignore_mods = true })

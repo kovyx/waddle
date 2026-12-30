@@ -10,7 +10,7 @@ mkfs.fat -F32 "$E" >/dev/null; mkfs.ext4 -q "$R"
 up() { mount "$R" $M; mkdir -p $M/boot; mount "$E" $M/boot; }; down() { sync; umount -R $M; sync; }
 in_() { arch-chroot $M bash -c "$1"; }; tux() { arch-chroot -u tux $M env HOME=/home/tux WADDLE_REPO="$WADDLE_REPO" WADDLE_BRANCH="$WADDLE_BRANCH" bash -c "cd; $1"; }
 up; echo "== an ordinary Arch with GRUB and one bundled kernel file"
-cp -n /etc/pacman.d/mirrorlist /tmp/mirrors; pacstrap -c -P $M base pacman linux mkinitcpio systemd-ukify grub sudo >/tmp/p 2>&1 || { tail /tmp/p; exit 1; }
+cp -n /etc/pacman.d/mirrorlist /tmp/mirrors; pacstrap -c -P $M base pacman linux mkinitcpio systemd-ukify grub sudo kitty >/tmp/p 2>&1 || { tail /tmp/p; exit 1; }
 echo "UUID=$(blkid -s UUID -o value "$R") / ext4 rw 0 1" > $M/etc/fstab; echo "UUID=$(blkid -s UUID -o value "$E") /boot vfat rw 0 2" >> $M/etc/fstab
 echo "root=UUID=$(blkid -s UUID -o value "$R") rw" > $M/etc/kernel/cmdline; echo "KEYMAP=us" > $M/etc/vconsole.conf
 sed -i 's/^HOOKS=.*/HOOKS=(base udev microcode modconf kms keyboard keymap consolefont block filesystems fsck)/' $M/etc/mkinitcpio.conf
@@ -25,8 +25,8 @@ in_ "useradd -m tux; echo tux:rightone | chpasswd; echo 'tux ALL=(ALL) NOPASSWD:
 cat > $M/usr/local/bin/report <<'X'
 #!/bin/bash
 say() { echo "$*" > /dev/ttyS0; }
-if systemctl is-enabled -q greetd; then for _ in $(seq 120); do [ -e /var/lib/waddle-login/home/run/ready ] && { say READY; break; }; sleep 1; done; sleep 35; else sleep 12; fi
-say "REPORT greetd=$(systemctl is-active greetd) session=$(pgrep -u tux -x Hyprland >/dev/null && echo yes || echo no) shell=$(pgrep -u tux -f 'qs -p' >/dev/null && echo yes || echo no) splash=$(grep -c splash /proc/cmdline) plymouth=$(systemctl show -P ExecMainStatus plymouth-start 2>/dev/null)"
+if systemctl is-enabled -q greetd; then for _ in $(seq 120); do [ -e /var/lib/waddle-login/home/run/ready ] && { say READY; break; }; sleep 1; done; sleep 45; else sleep 12; fi
+say "REPORT greetd=$(systemctl is-active greetd) session=$(pgrep -u tux -x Hyprland >/dev/null && echo yes || echo no) shell=$(pgrep -u tux -f 'qs -p' >/dev/null && echo yes || echo no) drop=$(pgrep -u tux -x kitty >/dev/null && echo yes || echo no) splash=$(grep -c splash /proc/cmdline) plymouth=$(systemctl show -P ExecMainStatus plymouth-start 2>/dev/null)"
 tail -n 25 /var/lib/waddle-login/home/hyprland.log > /dev/ttyS0 2>/dev/null; systemctl poweroff
 X
 chmod 755 $M/usr/local/bin/report; printf '[Service]\nExecStart=/usr/local/bin/report\n[Install]\nWantedBy=multi-user.target\n' > $M/etc/systemd/system/report.service; in_ "systemctl enable -q report"
@@ -40,7 +40,7 @@ grep -vE "^\(|%|^ |^$" /tmp/log | tail -12; sed -n '/Boot logo and login/,$p' /t
 echo "== start"; cat > /tmp/vm.py <<'P'
 import socket,subprocess,sys,time,glob,os
 from PIL import Image,ImageDraw
-name,typed=sys.argv[1],sys.argv[2]; ser=f'/out/{name}.txt'; open(ser,'w').close()
+name,typed=sys.argv[1],sys.argv[2]; drop=0; ser=f'/out/{name}.txt'; open(ser,'w').close()
 subprocess.run(['cp','/usr/share/edk2/x64/OVMF_VARS.4m.fd','/tmp/vars.fd'],check=True)
 q=subprocess.Popen(['qemu-system-x86_64','-machine','q35','-accel','kvm','-cpu','host','-smp','4','-m','4096','-vga',os.environ.get('VGA','std'),'-display','none','-net','none','-serial',f'file:{ser}','-drive','if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd','-drive','if=pflash,format=raw,file=/tmp/vars.fd','-drive','file=/tmp/disk.img,format=raw,if=virtio','-monitor','unix:/tmp/mon,server,nowait','-no-reboot'],stdout=open(f'/out/{name}-qemu.txt','w'),stderr=subprocess.STDOUT)
 for _ in range(50):
@@ -58,7 +58,8 @@ while q.poll() is None and time.time()-t0<240:
     if ready is None and 'READY' in open(ser,errors='replace').read(): ready=time.time()
     if typed and ready and time.time()-ready>8:
         for ch in typed: cmd('sendkey '+ch); time.sleep(.15)
-        cmd('sendkey ret'); typed=''
+        cmd('sendkey ret'); typed=''; drop=time.time()+20
+    if drop and time.time()>drop: cmd('sendkey meta_l-grave_accent'); drop=0
 print(f'{name}: ran {time.time()-t0:.0f}s, qemu said {q.poll()}, pictures {sum(1 for _,f in shots if glob.glob(f))} of {len(shots)}, serial {len(open(ser,errors="replace").read())} bytes', said)
 if q.poll() is None: q.kill(); print('it did not switch itself off')
 keep=[]; last=None
@@ -74,7 +75,7 @@ for i,(t,im) in enumerate(keep): W.paste(im,(640*(i%4),360*(i//4))); d.text((640
 W.save(f'/out/{name}.png')
 P
 down; python3 /tmp/vm.py on rightone; grep -a REPORT /out/on.txt || { cat /out/on-qemu.txt; tail -20 /out/on.txt; fail "it did not start"; }
-grep -aq "REPORT greetd=active session=yes .*splash=1" /out/on.txt || { tail -30 /out/on.txt; fail "not what it should be"; }
+grep -aq "REPORT greetd=active session=yes shell=yes drop=yes splash=1" /out/on.txt || { tail -30 /out/on.txt; fail "not what it should be"; }
 
 echo "== remove"; up; tux "~/.local/bin/waddle login remove" | tail -5; [ "$(sum | tail -1)" = "$(tail -1 <<<"$before")" ] || fail "remove left the boot settings changed"
 [ ! -e $M/etc/greetd/config.toml.orig ]; down; python3 /tmp/vm.py off ""; grep -a REPORT /out/off.txt || fail "it did not start after removing"; grep -aq "REPORT greetd=inactive .*splash=0" /out/off.txt || fail "not back to how it was"
